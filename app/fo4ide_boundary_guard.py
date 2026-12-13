@@ -31,8 +31,11 @@ TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|fixtures|screenshots|target)/|\.
 COMMENT_ONLY = re.compile(r"^\s*(//|/\*|\*)")
 
 NATIVE_SCOPE = re.compile(r"^PluginEditTool/native/(?:apps/fo4ide|include/fo4ide|src)/.*\.(?:cpp|hpp|h)$", re.I)
-TAURI_RUST_SCOPE = re.compile(r"^(?:PluginEditTool/)?src-tauri/src/.*\.rs$", re.I)
-WEB_SCOPE = re.compile(r"^PluginEditTool/web/src/.*\.(?:ts|tsx)$", re.I)
+TAURI_RUST_SCOPE = re.compile(
+    r"^(?:PluginEditTool/rust-host/(?:crates/(?:fo4ide-desktop|fo4ide-host)|src)/|(?:[^/]+/)*src-tauri/src/).*\.rs$",
+    re.I,
+)
+WEB_SCOPE = re.compile(r"^PluginEditTool/(?:web|rust-host/frontend)/src/.*\.(?:ts|tsx)$", re.I)
 RADICLE_SCOPE = re.compile(r"^Radicle/.*\.(?:cpp|hpp|h|rs)$", re.I)
 HOST_PLUMBING_PATH = re.compile(
     r"(^|/)(?:Settings[^/]*|AssistantService|ServiceTargets|WebView[^/]*|Mcp[^/]*|Http[^/]*|Rpc[^/]*|Updater[^/]*|AutoUpdate[^/]*|FileDialog[^/]*|AppSettings[^/]*)\.(?:cpp|hpp|h|rs)$",
