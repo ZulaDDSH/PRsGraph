@@ -83,6 +83,33 @@ class HygieneGuardTests(unittest.TestCase):
         self.assertEqual(state2, "success")
         self.assertIn("dismissed", desc2)
 
+    def test_flags_new_loose_root_files_and_allows_standard_root_configs(self):
+        diff = (
+            _diff("scratch.py")
+            + _diff("dump.json")
+            + _diff("Cargo.toml")
+            + _diff("Directory.Build.props")
+            + _diff("App.sln")
+            + _diff(".editorconfig")
+            + _diff("LEGAL.md")
+            + _diff("tools/helper.py")
+            + _diff("legacy_root.txt", new=False)
+        )
+        rep = guard.analyze_pr("example-org/example-repo", diff)
+        self.assertEqual([(v["path"], v["category"]) for v in rep["violations"]], [
+            ("dump.json", "loose-root-file"),
+            ("scratch.py", "loose-root-file"),
+        ])
+        state, desc = guard.status_for(rep)
+        self.assertEqual(state, "failure")
+        self.assertIn("2 loose root file(s)", desc)
+        dismissed = [
+            {"path": "dump.json", "title": "Repo Hygiene (loose-root-file): Loose root-level file", "status": "dismissed"},
+            {"path": "scratch.py", "title": "Repo Hygiene (loose-root-file): Loose root-level file", "status": "dismissed"},
+        ]
+        state2, _ = guard.status_for(rep, open_findings=dismissed)
+        self.assertEqual(state2, "success")
+
     def test_open_move_prs_creates_target_pr_for_notes_and_probes(self):
         import base64
         import json
