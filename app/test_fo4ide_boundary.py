@@ -145,6 +145,31 @@ class Fo4IdeBoundaryTests(unittest.TestCase):
         rad_leaks = [v for v in rep["violations"] if v["category"] == "radicle-host-leak"]
         self.assertEqual(len(rad_leaks), 3, rep["violations"])
 
+    def test_covers_rust_host_crates_and_frontend_while_allowing_radicle_ffi(self):
+        diff = (
+            "diff --git a/PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs b/PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs\n"
+            "--- a/PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs\n"
+            "+++ b/PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+let _f = std::fs::File::open(\"Fallout4.esm\");\n"
+            "diff --git a/PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs b/PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs\n"
+            "--- a/PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs\n"
+            "+++ b/PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+let _n = u32::from_le_bytes(buf);\n"
+            "diff --git a/PluginEditTool/rust-host/frontend/src/App.tsx b/PluginEditTool/rust-host/frontend/src/App.tsx\n"
+            "--- a/PluginEditTool/rust-host/frontend/src/App.tsx\n"
+            "+++ b/PluginEditTool/rust-host/frontend/src/App.tsx\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+export const FLAGS = [{ bit: 0x02, label: 'Run on start' }];\n"
+        )
+        with mock.patch.dict(os.environ, {"FO4IDE_BOUNDARY_REPOS": "example-org/example-tools"}, clear=False):
+            rep = fo4ide_boundary_guard.analyze_pr("example-org/example-tools", diff)
+        paths = {v["path"] for v in rep["violations"]}
+        self.assertIn("PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs", paths)
+        self.assertIn("PluginEditTool/rust-host/frontend/src/App.tsx", paths)
+        self.assertNotIn("PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs", paths)
+
 
 if __name__ == "__main__":
     unittest.main()
