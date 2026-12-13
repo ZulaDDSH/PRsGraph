@@ -12,6 +12,7 @@ import time
 import urllib.error
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
 
 import diffplan
 import disproval
@@ -653,6 +654,78 @@ def current_head(meta, sha, moved=None):
     return head
 
 
+def _god_file_still_over_limit(work, rel_path):
+    if not work or not rel_path:
+        return True
+    try:
+        root = Path(work).resolve()
+        if not root.is_dir():
+            return True
+        target = (root / str(rel_path).lstrip("/")).resolve()
+        if target != root and root not in target.parents:
+            return True
+        if not target.is_file():
+            return False
+        lines = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
+        return lines > spaghetti_guard.MAX_FILE_LINES
+    except OSError:
+        return True
+
+
+def _snapshot_god_file_over(work, repo, number, model):
+    if not work:
+        return {}
+    out = {}
+    try:
+        store = findings.load(repo, number, model)
+    except Exception:
+        return out
+    for f in store.get("findings") or ():
+        if not isinstance(f, dict) or f.get("status") not in ("open", "partial"):
+            continue
+        title = str(f.get("title") or "")
+        if title.startswith("Spaghetti Guard (god-file):"):
+            path = f.get("path")
+            if path and path not in out:
+                out[path] = _god_file_still_over_limit(work, path)
+    return out
+
+
+def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None, god_file_over=None):
+    now = int(time.time())
+    changed = False
+    for prefix, report, cap in guard_reports:
+        if not report or not report.get("applies"):
+            continue
+        violations = [v for v in (report.get("violations") or ()) if isinstance(v, dict)]
+        if cap and len(violations) >= cap:
+            continue
+        active = {(v.get("path"), v.get("category")) for v in violations}
+        head_prefix = f"{prefix} ("
+        for f in store.get("findings") or ():
+            if not isinstance(f, dict) or f.get("status") not in ("open", "partial"):
+                continue
+            title = str(f.get("title") or "")
+            if not title.startswith(head_prefix) or "):" not in title:
+                continue
+            cat = title[len(head_prefix):title.index("):")]
+            if (f.get("path"), cat) in active:
+                continue
+            if prefix == "Spaghetti Guard" and cat == "god-file":
+                path = f.get("path")
+                if god_file_over is not None:
+                    if god_file_over.get(path, True):
+                        continue
+                elif _god_file_still_over_limit(work, path):
+                    continue
+            reason = f"Cleared by {prefix} on {sha[:7]}"
+            f["status"] = "resolved"
+            f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
+            f.setdefault("history", []).append({"sha": sha, "status": "resolved", "note": reason, "at": now})
+            changed = True
+    return changed
+
+
 def run_job(repo, number, sha, model, effort, moved=None):
     """Review the pull request and store the result. Returns the commit that was reviewed (see current_head)."""
     PR.usage_begin()
@@ -1224,6 +1297,7 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
             if strict and check:
                 grade = dict(grade, held=check["held"], failed=check["failed"], check_note=check["summary"])
         grade = grade or check
+        god_file_over = _snapshot_god_file_over(work, repo, number, model) if sp_report and sp_report.get("applies") else {}
     finally:
         if work is not None:
             PR.isolation.remove_tree(work)
@@ -1306,6 +1380,14 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                     text += "\n\n" + hygiene_guard.section(hy_hits, PR.sanitize_comment)
             store, added = findings.apply(store, combined, sha, min_severity, replies=replies, began=started, evidence=evidence, assignments=assignments,
                                           terms=one_off_words)
+            _auto_resolve_cleared_guards(store, sha, (
+                ("Radicle Data Guard", rg_report, radicle_guard.MAX_VIOLATIONS),
+                ("API Boundary Guard", ab_report, api_boundary_guard.MAX_VIOLATIONS),
+                ("Spaghetti Guard", sp_report, spaghetti_guard.MAX_VIOLATIONS),
+                ("Doorway Guard", dw_report, doorway_guard.MAX_VIOLATIONS),
+                ("FO4IDE Boundary", fb_report, fo4ide_boundary_guard.MAX_VIOLATIONS),
+                ("Repo Hygiene", hy_report, hygiene_guard.MAX_VIOLATIONS),
+            ), god_file_over=god_file_over)
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
                 findings.save(repo, number, model, store)

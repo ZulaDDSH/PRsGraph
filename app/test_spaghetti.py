@@ -372,6 +372,47 @@ class AuditRoutes(AuditCase):
         self.assertEqual(out["report"], {"status": "done"})
         self.assertTrue(issubclass(Env, unittest.TestCase))
 
+    def test_auto_resolve_cleared_spaghetti_guard_findings(self):
+        import reviewer
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src/Host.cs").write_text("\n".join(["x;"] * 750) + "\n", encoding="utf-8")
+            (root / "src/StillBig.cs").write_text("\n".join(["x;"] * 810) + "\n", encoding="utf-8")
+            store = {
+                "findings": [
+                    {"id": "F1", "path": "src/Host.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                    {"id": "F2", "path": "src/StillBig.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                    {"id": "F3", "path": "src/Other.cs", "line": 40, "status": "open", "title": "Spaghetti Guard (deep-nesting): depth 6", "history": []},
+                    {"id": "F4", "path": "src/Host.cs", "line": 12, "status": "open", "title": "Null check missing", "history": []},
+                ]
+            }
+            sp_report = {"applies": True, "violations": [{"path": "src/Other.cs", "line": 42, "category": "deep-nesting"}]}
+            changed = reviewer._auto_resolve_cleared_guards(store, "1234567890abcdef", (("Spaghetti Guard", sp_report, 40),), work=root)
+            self.assertTrue(changed)
+            self.assertEqual(store["findings"][0]["status"], "resolved")
+            self.assertEqual(store["findings"][0]["fixed"]["by"], "guard")
+            self.assertEqual(store["findings"][1]["status"], "open")
+            self.assertEqual(store["findings"][2]["status"], "open")
+            self.assertEqual(store["findings"][3]["status"], "open")
+
+            capped = {"applies": True, "violations": [{"path": "src/X.cs", "line": 1, "category": "deep-nesting"}] * 40}
+            store2 = {"findings": [{"id": "F1", "path": "src/Y.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (deep-nesting): depth 6", "history": []}]}
+            self.assertFalse(reviewer._auto_resolve_cleared_guards(store2, "1234567890abcdef", (("Spaghetti Guard", capped, 40),), work=root))
+            self.assertEqual(store2["findings"][0]["status"], "open")
+
+            snap = {"src/Host.cs": False, "src/StillBig.cs": True}
+            store3 = {
+                "findings": [
+                    {"id": "F1", "path": "src/Host.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                    {"id": "F2", "path": "src/StillBig.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                ]
+            }
+            self.assertTrue(reviewer._auto_resolve_cleared_guards(store3, "1234567890abcdef", (("Spaghetti Guard", sp_report, 40),), work=None, god_file_over=snap))
+            self.assertEqual(store3["findings"][0]["status"], "resolved")
+            self.assertEqual(store3["findings"][1]["status"], "open")
+            self.assertTrue(reviewer._god_file_still_over_limit(root / "deleted_checkout", "src/Host.cs"))
+
 
 if __name__ == "__main__":
     unittest.main()
