@@ -98,9 +98,9 @@ class Fo4IdeBoundaryTests(unittest.TestCase):
             "--- a/PluginEditTool/src-tauri/src/loader.rs\n"
             "+++ b/PluginEditTool/src-tauri/src/loader.rs\n"
             "@@ -1,1 +1,5 @@\n"
-            "+pub fn read_hdr(buf: [u8; 4]) -> u32 {\n"
+            "+pub fn read_hdr(r: &mut Cursor<&[u8]>) -> u32 {\n"
             "+    let _f = std::fs::File::open(\"Fallout4.esm\");\n"
-            "+    u32::from_le_bytes(buf)\n"
+            "+    r.read_u32()\n"
             "+}\n"
             "diff --git a/PluginEditTool/src-tauri/target/debug/gen.rs b/PluginEditTool/src-tauri/target/debug/gen.rs\n"
             "--- a/PluginEditTool/src-tauri/target/debug/gen.rs\n"
@@ -169,6 +169,19 @@ class Fo4IdeBoundaryTests(unittest.TestCase):
         self.assertIn("PluginEditTool/rust-host/crates/fo4ide-host/src/rpc.rs", paths)
         self.assertIn("PluginEditTool/rust-host/frontend/src/App.tsx", paths)
         self.assertNotIn("PluginEditTool/rust-host/crates/radicle-ffi/src/lib.rs", paths)
+
+    def test_ignores_rust_std_hasher_in_endpoint_plumbing(self):
+        diff = (
+            "diff --git a/PluginEditTool/rust-host/crates/fo4ide-host/src/endpoint.rs b/PluginEditTool/rust-host/crates/fo4ide-host/src/endpoint.rs\n"
+            "--- a/PluginEditTool/rust-host/crates/fo4ide-host/src/endpoint.rs\n"
+            "+++ b/PluginEditTool/rust-host/crates/fo4ide-host/src/endpoint.rs\n"
+            "@@ -1,1 +1,4 @@\n"
+            "+hasher.write_u32(pid);\n"
+            "+*chunk = hasher.finish().to_le_bytes();\n"
+        )
+        with mock.patch.dict(os.environ, {"FO4IDE_BOUNDARY_REPOS": "example-org/example-tools"}, clear=False):
+            rep = fo4ide_boundary_guard.analyze_pr("example-org/example-tools", diff)
+        self.assertEqual(rep["violations"], [])
 
 
 if __name__ == "__main__":
