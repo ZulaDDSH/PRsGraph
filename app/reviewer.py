@@ -12,6 +12,7 @@ import time
 import urllib.error
 import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
 
 import diffplan
 import disproval
@@ -653,13 +654,32 @@ def current_head(meta, sha, moved=None):
     return head
 
 
-def _auto_resolve_cleared_guards(store, sha, guard_reports):
+def _god_file_still_over_limit(work, rel_path):
+    if not work or not rel_path:
+        return True
+    try:
+        root = Path(work).resolve()
+        target = (root / str(rel_path).lstrip("/")).resolve()
+        if target != root and root not in target.parents:
+            return True
+        if not target.is_file():
+            return False
+        lines = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
+        return lines > spaghetti_guard.MAX_FILE_LINES
+    except OSError:
+        return True
+
+
+def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None):
     now = int(time.time())
     changed = False
-    for prefix, report in guard_reports:
+    for prefix, report, cap in guard_reports:
         if not report or not report.get("applies"):
             continue
-        active = {(v.get("path"), v.get("category")) for v in (report.get("violations") or ()) if isinstance(v, dict)}
+        violations = [v for v in (report.get("violations") or ()) if isinstance(v, dict)]
+        if cap and len(violations) >= cap:
+            continue
+        active = {(v.get("path"), v.get("category")) for v in violations}
         head_prefix = f"{prefix} ("
         for f in store.get("findings") or ():
             if not isinstance(f, dict) or f.get("status") not in ("open", "partial"):
@@ -668,12 +688,15 @@ def _auto_resolve_cleared_guards(store, sha, guard_reports):
             if not title.startswith(head_prefix) or "):" not in title:
                 continue
             cat = title[len(head_prefix):title.index("):")]
-            if (f.get("path"), cat) not in active:
-                reason = f"Cleared by {prefix} on {sha[:7]}"
-                f["status"] = "resolved"
-                f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
-                f.setdefault("history", []).append({"sha": sha, "status": "resolved", "note": reason, "at": now})
-                changed = True
+            if (f.get("path"), cat) in active:
+                continue
+            if prefix == "Spaghetti Guard" and cat == "god-file" and _god_file_still_over_limit(work, f.get("path")):
+                continue
+            reason = f"Cleared by {prefix} on {sha[:7]}"
+            f["status"] = "resolved"
+            f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
+            f.setdefault("history", []).append({"sha": sha, "status": "resolved", "note": reason, "at": now})
+            changed = True
     return changed
 
 
@@ -1331,13 +1354,13 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
             store, added = findings.apply(store, combined, sha, min_severity, replies=replies, began=started, evidence=evidence, assignments=assignments,
                                           terms=one_off_words)
             _auto_resolve_cleared_guards(store, sha, (
-                ("Radicle Data Guard", rg_report),
-                ("API Boundary Guard", ab_report),
-                ("Spaghetti Guard", sp_report),
-                ("Doorway Guard", dw_report),
-                ("FO4IDE Boundary", fb_report),
-                ("Repo Hygiene", hy_report),
-            ))
+                ("Radicle Data Guard", rg_report, radicle_guard.MAX_VIOLATIONS),
+                ("API Boundary Guard", ab_report, api_boundary_guard.MAX_VIOLATIONS),
+                ("Spaghetti Guard", sp_report, spaghetti_guard.MAX_VIOLATIONS),
+                ("Doorway Guard", dw_report, doorway_guard.MAX_VIOLATIONS),
+                ("FO4IDE Boundary", fb_report, fo4ide_boundary_guard.MAX_VIOLATIONS),
+                ("Repo Hygiene", hy_report, hygiene_guard.MAX_VIOLATIONS),
+            ), work=work)
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
                 findings.save(repo, number, model, store)
