@@ -6,6 +6,7 @@ import time
 import errorlog
 import findings
 import pacing
+import review_threads
 
 PR = None
 MODEL = "coderabbit"
@@ -198,7 +199,7 @@ def parse_comment(comment):
 def _render_markdown(items, review_url):
     if not items:
         return "Ship. CodeRabbit reported no actionable inline comments."
-    open_blocking = [x for x in items if not x["addressed"] and x["severity"] in ("high", "medium")]
+    open_blocking = [x for x in items if not (x.get("resolved") or x.get("addressed")) and x["severity"] in ("high", "medium")]
     verdict = "Fix first." if open_blocking else "Ship."
     head = f"{verdict} Imported {len(items)} CodeRabbit inline comment{'s' if len(items) != 1 else ''} from GitHub."
     if review_url:
@@ -206,10 +207,18 @@ def _render_markdown(items, review_url):
     parts = [head]
     for idx, item in enumerate(items, 1):
         loc = f"{item['path']}:{item['line']}" if item.get("line") else item["path"]
-        status = " · Addressed" if item["addressed"] else ""
+        status = " · Addressed" if item.get("addressed") else (" · Resolved" if item.get("resolved") else "")
         link = f" · [GitHub comment]({item['url']})" if item.get("url") else ""
         parts.append(f"### {idx}. [{item['severity'].upper()} / {item['raw_severity']}] `{loc}` — {item['title']}{status}{link}\n\n{item['detail']}")
     return "\n\n".join(parts)
+
+
+def _thread_resolved_map(repo, number):
+    try:
+        return review_threads.node_ids(repo, int(number)) or {}
+    except Exception as exc:
+        errorlog.warn("github", "Reading CodeRabbit thread resolution state failed", exc, repo=repo, number=number)
+        return {}
 
 
 def _pr_lock(key):
@@ -253,6 +262,12 @@ def _sync_pr_locked(repo, number, sha="", base="", base_sha="", force=False):
     review_url = str((latest_review or {}).get("html_url") or (items[0]["url"] if items else ""))
     finished = max([_parse_iso((latest_review or {}).get("submitted_at"))] + [i["at"] for i in items]) if items or latest_review else int(now)
 
+    resolved_map = _thread_resolved_map(repo, int(number)) if items else {}
+    for item in items:
+        gh_resolved = bool((resolved_map.get(item.get("github_id")) or (None, False))[1])
+        item["resolved"] = bool(item["addressed"] or gh_resolved)
+        item["resolved_note"] = "Addressed in commit (CodeRabbit)" if item["addressed"] else "Resolved on GitHub (CodeRabbit)"
+
     changed = False
     with PR.FILE_LOCK:
         store = findings.load(repo, number, MODEL)
@@ -264,11 +279,20 @@ def _sync_pr_locked(repo, number, sha="", base="", base_sha="", force=False):
                     if item.get(field) and existing.get(field) != item[field]:
                         existing[field] = item[field]
                         changed = True
-                if item["addressed"] and existing.get("status") in ("open", "partial"):
+                if item["resolved"] and existing.get("status") in ("open", "partial"):
                     existing["status"] = "resolved"
-                    existing["note"] = "Addressed in commit (CodeRabbit)"
+                    existing["note"] = item["resolved_note"]
                     existing["fixed"] = {"sha": effective_sha, "at": item["at"], "by": MODEL}
                     existing.setdefault("history", []).append({"status": "resolved", "sha": effective_sha, "at": item["at"]})
+                    changed = True
+                elif (not item["resolved"] and item.get("github_id") in resolved_map
+                      and existing.get("status") == "resolved"
+                      and (existing.get("fixed") or {}).get("by") == MODEL
+                      and existing.get("note") == "Resolved on GitHub (CodeRabbit)"):
+                    existing["status"] = "open"
+                    existing.pop("fixed", None)
+                    existing.pop("note", None)
+                    existing.setdefault("history", []).append({"status": "open", "sha": effective_sha, "at": int(now)})
                     changed = True
             else:
                 fid = f"F{store['next']}"
@@ -281,7 +305,7 @@ def _sync_pr_locked(repo, number, sha="", base="", base_sha="", force=False):
                     "severity": item["severity"],
                     "kind": item["kind"],
                     "title": item["title"],
-                    "status": "resolved" if item["addressed"] else "open",
+                    "status": "resolved" if item["resolved"] else "open",
                     "raised": item["sha"] or effective_sha,
                     "history": hist,
                     "cr_id": item["cr_id"],
@@ -289,8 +313,8 @@ def _sync_pr_locked(repo, number, sha="", base="", base_sha="", force=False):
                     "detail": item["detail"],
                     "source": MODEL,
                 }
-                if item["addressed"]:
-                    rec["note"] = "Addressed in commit (CodeRabbit)"
+                if item["resolved"]:
+                    rec["note"] = item["resolved_note"]
                     rec["fixed"] = {"sha": effective_sha, "at": item["at"], "by": MODEL}
                     hist.append({"status": "resolved", "sha": effective_sha, "at": item["at"]})
                 store["findings"].append(rec)
@@ -383,6 +407,8 @@ def sync_open_prs(rows=None, repo=None, force=False, limit=60):
                 synced += 1
             if res.get("changed"):
                 updated += 1
+                if PR and hasattr(PR, "ready"):
+                    PR.ready.soon(r["repo"], r["number"])
             total_findings += int(res.get("count") or 0)
         except Exception as exc:
             errors.append(f"{r.get('repo')}#{r.get('number')}: {errorlog.scrub(str(exc))[:120]}")

@@ -21,7 +21,7 @@ PR = None
 MAX_BODY = 5_000_000
 MIN_SECRET = 8
 SIGNATURE_RE = re.compile(r"sha256=[0-9a-f]{64}")
-EVENTS = {"pull_request", "issue_comment", "pull_request_review", "pull_request_review_comment", "check_suite", "check_run", "status"}
+EVENTS = {"pull_request", "issue_comment", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "check_suite", "check_run", "status"}
 PR_LIST_EVENTS = {"pull_request"}
 REFRESH_GAP = 20.0
 LAST = {"refresh": 0.0, "reload": False}
@@ -53,7 +53,7 @@ def targets(event, payload, rows):
     if repo not in PR.REPOS:
         return set()
     found = []
-    if event in ("pull_request", "pull_request_review", "pull_request_review_comment"):
+    if event in ("pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"):
         found += numbers_in([payload.get("pull_request")]) + numbers_in([{"number": payload.get("number")}])
     elif event == "issue_comment":
         issue = payload.get("issue") or {}
@@ -198,7 +198,9 @@ def receive(headers, body, length):
     if pairs and hasattr(PR, "coderabbit"):
         sender_login = ((payload.get("sender") or {}).get("login") or "").lower()
         cr_check = event == "check_run" and "coderabbit" in str(((payload.get("check_run") or {}).get("name") or "")).lower()
-        if (event in ("pull_request_review", "pull_request_review_comment") and PR.coderabbit.is_bot(sender_login)) or cr_check:
+        cr_thread = event == "pull_request_review_thread" and payload.get("action") in ("resolved", "unresolved")
+        cr_sync_push = event == "pull_request" and payload.get("action") == "synchronize"
+        if (event in ("pull_request_review", "pull_request_review_comment") and PR.coderabbit.is_bot(sender_login)) or cr_check or cr_thread or cr_sync_push:
             pr_obj = payload.get("pull_request") or {}
             ev_sha = str((pr_obj.get("head") or {}).get("sha") or (payload.get("check_run") or {}).get("head_sha") or "")
             ev_base = str((pr_obj.get("base") or {}).get("ref") or "")

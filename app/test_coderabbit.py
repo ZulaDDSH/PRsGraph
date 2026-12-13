@@ -40,7 +40,7 @@ class CodeRabbitTests(unittest.TestCase):
         self.orig_data = pr.DATA
         self.orig_repos = list(pr.REPOS)
         pr.DATA = Path(self.tmp.name)
-        pr.REPOS[:] = ["example-org/example-repo", "example-org/example-tools", "example-org/example-engine"]
+        pr.REPOS[:] = ["example-org/example-repo", "example-org/example-tools", "example-org/godot"]
         coderabbit._SYNCED.clear()
         coderabbit.PR = pr
 
@@ -173,6 +173,42 @@ class CodeRabbitTests(unittest.TestCase):
         store2 = findings.load(repo, 3870, "coderabbit")
         self.assertEqual(store2["findings"][0]["status"], "resolved")
         self.assertEqual(store2["findings"][1]["status"], "dismissed")
+
+    def test_sync_pr_marks_github_resolved_threads_and_reopens_unresolved(self):
+        repo = "example-org/godot"
+        sha = "e" * 40
+        comments = [
+            {
+                "id": 301,
+                "user": {"login": "coderabbitai[bot]"},
+                "path": "drivers/vulkan/decoder.cpp",
+                "line": 12,
+                "body": MAJOR_BODY,
+                "html_url": "https://github.com/example-org/godot/pull/105#discussion_r301",
+                "commit_id": sha,
+                "created_at": "2026-12-12T20:00:00Z",
+            },
+        ]
+
+        def fake_pages(path):
+            return comments if path.endswith("/comments") else []
+
+        with mock.patch.object(pr, "gh_pages", side_effect=fake_pages), mock.patch.object(
+            coderabbit.review_threads, "node_ids", return_value={301: ("PRRT_1", True)}
+        ):
+            res = coderabbit.sync_pr(repo, 105, sha=sha, base="main", base_sha="f" * 40, force=True)
+        self.assertTrue(res["changed"])
+        store = findings.load(repo, 105, "coderabbit")
+        self.assertEqual(store["findings"][0]["status"], "resolved")
+        self.assertEqual(store["findings"][0]["note"], "Resolved on GitHub (CodeRabbit)")
+
+        with mock.patch.object(pr, "gh_pages", side_effect=fake_pages), mock.patch.object(
+            coderabbit.review_threads, "node_ids", return_value={301: ("PRRT_1", False)}
+        ):
+            res2 = coderabbit.sync_pr(repo, 105, sha=sha, base="main", base_sha="f" * 40, force=True)
+        self.assertTrue(res2["changed"])
+        store2 = findings.load(repo, 105, "coderabbit")
+        self.assertEqual(store2["findings"][0]["status"], "open")
 
 
 if __name__ == "__main__":
