@@ -1,0 +1,143 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  image:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      MSYS_NO_PATHCONV: "1"
+    steps:
+      - name: Check out the commit with plain git
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          trap 'git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"' EXIT
+          git fetch -q --depth=1 origin "$GITHUB_SHA" || git fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q -f FETCH_HEAD
+          git clean -ffdxq
+      - name: Build the runtime image
+        run: docker build -t pr-review:ci .
+      - name: The dashboard icon renders under the HTTP response CSP
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tools/ci/check_header_browser.ps1
+      - name: A failed installer download fails the image build
+        run: |
+          sed -e 's#https://claude.ai/install.sh#http://127.0.0.1:1/install.sh#' -e 's#curl -fsSL#echo INSTALLER_FAILURE_PROBE \&\& curl -fsSL#' -e 's#\&\& \[ "#\&\& echo PIPELINE_CONTINUED \&\& [ "#' Dockerfile > "$RUNNER_TEMP/Dockerfile-installer-fail"
+          for marker in 'http://127.0.0.1:1/install.sh' 'echo INSTALLER_FAILURE_PROBE' 'echo PIPELINE_CONTINUED'; do
+            grep -Fq "$marker" "$RUNNER_TEMP/Dockerfile-installer-fail" || { echo "::error::could not prepare the installer failure probe"; exit 1; }
+          done
+          if docker build --progress=plain -f "$RUNNER_TEMP/Dockerfile-installer-fail" . > "$RUNNER_TEMP/installer-fail.log" 2>&1; then
+            echo "::error::the image build succeeded after the installer download failed"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/installer-fail.log"
+          grep -Eq '^#[0-9]+ [0-9.]+ INSTALLER_FAILURE_PROBE[[:space:]]*$' "$RUNNER_TEMP/installer-fail.log" || { echo "::error::the installer step did not run"; exit 1; }
+          if grep -Eq '^#[0-9]+ [0-9.]+ PIPELINE_CONTINUED[[:space:]]*$' "$RUNNER_TEMP/installer-fail.log"; then
+            echo "::error::the installer pipeline continued after the download failed"
+            exit 1
+          fi
+      - name: The installed Claude Code is the pinned version
+        run: |
+          want="$(tr -d '[:space:]' < claude-code.version)"
+          got="$(docker run --rm --network none --entrypoint /opt/claude/.local/bin/claude pr-review:ci --version | awk '{print $1}')"
+          echo "pinned $want, installed $got"
+          test "$got" = "$want"
+          test "$(docker run --rm --network none --entrypoint cat pr-review:ci /opt/claude/claude-code.version | tr -d '[:space:]')" = "$want"
+      - name: The service user owns its folders and is not root
+        run: |
+          test "$(docker run --rm --network none --entrypoint id pr-review:ci -u)" = 10001
+          docker run --rm --network none --entrypoint test pr-review:ci -w /checkouts
+          docker run --rm --network none --entrypoint test pr-review:ci -w /work
+      - name: The installed CLI offers only the read tools, enforces the deny list and returns its result, with no login and no model
+        timeout-minutes: 5
+        run: docker run --rm -i --network none --entrypoint python pr-review:ci - < tools/ci/cli_contract.py
+  build-context:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      MSYS_NO_PATHCONV: "1"
+    steps:
+      - name: Check out the commit with plain git
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          trap 'git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"' EXIT
+          git fetch -q --depth=1 origin "$GITHUB_SHA" || git fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q -f FETCH_HEAD
+          git clean -ffdxq
+      - name: Local credential files do not reach the builder, and the files the images copy do
+        run: |
+          mkdir -p secrets
+          echo placeholder > secrets/github-token
+          echo placeholder > secrets/proxy-secret
+          echo placeholder > oauth2-proxy.env
+          echo placeholder > .env
+          echo placeholder > deploy/gh-runner/.env
+          for context in . deploy/gh-runner; do
+            printf 'FROM python:3.12-slim\nCOPY . /ctx\n' | docker build -q -f - -t context:ci "$context"
+            docker run --rm --entrypoint find context:ci /ctx -type f | sed 's#^/ctx/##' | sort > "$RUNNER_TEMP/files"
+            echo "sent from $context:" $(cat "$RUNNER_TEMP/files")
+            if grep -E '(^|/)(secrets|\.env|\.git|oauth2-proxy\.env|proxy-secret|github-token)(/|$)' "$RUNNER_TEMP/files"; then
+              echo "::error::the build context of $context holds files that must stay out of it"
+              exit 1
+            fi
+            case "$context" in
+              .) want="Dockerfile claude-code.version app/page.html app/dashboard.py app/frontend/scripts/core.js app/pr_review.py" ;;
+              *) want="Dockerfile entrypoint.sh" ;;
+            esac
+            for file in $want; do grep -qx "$file" "$RUNNER_TEMP/files" || { echo "::error::$file is missing from the build context of $context"; exit 1; }; done
+          done
+  lint:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile (warnings are errors)
+        run: python3 -W error -m compileall -q app tools
+      - name: Pyflakes
+        run: |
+          python3 -m pip install --user --break-system-packages --quiet pyflakes
+          python3 -m pyflakes app tools
+      - name: Size cap, secrets, workflow trust, page script syntax
+        run: python3 tools/ci/checks.py
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Unit tests with coverage
+        working-directory: app
+        run: |
+          python3 -m pip install --user --break-system-packages --quiet coverage
+          # test_pr_review first: it sets the environment the others rely on
+          python3 -m coverage run --rcfile=../.coveragerc -m unittest test_pr_review $(ls test_*.py | sed 's/\.py$//' | grep -vx test_pr_review)
+          python3 -m coverage report --rcfile=../.coveragerc
+      - name: CI check tests
+        working-directory: tools/ci
+        run: python3 -m unittest test_checks test_cli_contract test_setup_sh test_runner_entrypoint test_live_test test_deploy_sh

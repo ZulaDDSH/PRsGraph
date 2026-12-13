@@ -1,0 +1,45 @@
+  <div class="toolbar" id="histbar" hidden>
+    <div class="ws-hero">
+      <div class="ws-intro"><h2 id="histTitle">History</h2>
+        <p>Find past reviews, descriptions, suggestions, and answers, even after a pull request closes.</p></div>
+      <div class="ws-actions">
+        <button class="btn primary" id="histReviewMerged" type="button" hidden>Review needing attention</button>
+        <button class="btn" id="histExportLow" type="button" hidden>Export .md</button>
+        <button class="btn" id="histRefresh" type="button">Refresh history</button>
+      </div>
+    </div>
+    <div class="hist-tabs" id="histTabs" role="tablist" aria-label="History views">
+      <a class="hist-tab" href="#history" role="tab" data-htab="" aria-selected="true">All history</a>
+      <a class="hist-tab" href="#history/attention" role="tab" data-htab="attention" aria-selected="false">Needs review / unfixed <span class="hist-tab-n" id="histAttentionN">0</span></a>
+      <a class="hist-tab" href="#history/failing-ci" role="tab" data-htab="failing-ci" aria-selected="false">Failing CI <span class="hist-tab-n" id="histFailingCiN">0</span></a>
+      <a class="hist-tab" href="#history/merged" role="tab" data-htab="merged" aria-selected="false">Merged PRs</a>
+      <a class="hist-tab" href="#history/reviews" role="tab" data-htab="reviews" aria-selected="false">Reviews</a>
+      <a class="hist-tab" href="#history/low-issues" role="tab" data-htab="low-issues" aria-selected="false">Low issue board <span class="hist-tab-n" id="histLowN">0</span></a>
+    </div>
+    <div class="hist-metrics" role="group" aria-label="History summary">
+      <div class="ws-metric"><span id="histShown" class="ws-value">–</span><span>Showing</span></div>
+      <div class="ws-metric is-ok"><span id="histDone" class="ws-value">–</span><span>Completed</span></div>
+      <div class="ws-metric is-bad"><span id="histFailed" class="ws-value">–</span><span>Failed</span></div>
+      <div class="ws-metric"><span id="histReplaced" class="ws-value">–</span><span>Replaced</span></div>
+    </div>
+    <div class="hist-filters" role="group" aria-label="History filters">
+    <div class="search" id="histSearchWrap"><label class="sr" for="hq">Search history</label><input id="hq" type="search" placeholder="Search title or #number" autocomplete="off"></div>
+    <label class="sr" for="hrepo">Repository</label><select id="hrepo"><option value="all">All repositories</option></select>
+    <label class="sr" for="htype">Type</label><select id="htype"><option value="all">All types</option><option value="merged_attention">Merged (unreviewed / unfixed)</option><option value="merged_failing_ci">Merged (failing CI)</option><option value="merged">Merged pull requests</option><option value="review">Reviews</option><option value="low_issues">Low issue board</option><option value="describe">Descriptions</option><option value="improve">Suggestions</option><option value="ask">Questions</option></select>
+    <label class="sr" for="hmodel">Model</label><select id="hmodel"><option value="all">All models</option></select>
+    <label class="toggle"><input type="checkbox" id="hreplaced" checked> Include replaced reviews</label>
+    <button class="btn" id="histClear" type="button" hidden>Clear filters</button>
+    <span class="hist-count" id="hcount" role="status"></span>
+    </div>
+  </div>
+  <main class="tablewrap" id="histwrap" aria-labelledby="histTitle" hidden>
+    <div id="histNotice" class="hist-notice" role="status" hidden></div>
+    <table id="htbl" aria-label="Review history">
+      <thead><tr>
+        <th scope="col">Pull request</th><th class="hist-when" scope="col">Finished</th>
+        <th class="hist-model" scope="col">Reviewer</th><th class="hist-result" scope="col">Result</th><th class="hist-link" scope="col">GitHub</th>
+      </tr></thead>
+      <tbody id="hrows"></tbody>
+    </table>
+    <div class="empty" id="hempty" hidden></div>
+  </main>

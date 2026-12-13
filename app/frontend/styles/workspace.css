@@ -1,0 +1,79 @@
+.ws-hero{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;min-width:0}
+.ws-intro{min-width:0}
+.ws-hero h2{margin:0;font:750 clamp(22px,2.4vw,30px)/1.15 var(--display);letter-spacing:-.025em}
+.ws-hero p{margin:4px 0 0;font-size:13.5px;color:var(--mute)}
+.ws-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.ws-metric{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:12.5px;font-weight:600;color:var(--mute)}
+.ws-value{font:750 24px/1.1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.ws-metric.is-ok .ws-value{color:var(--moss)}
+.ws-metric.is-bad .ws-value{color:var(--ember)}
+#histbar,#histwrap{--ws-gutter:var(--dashboard-gutter,clamp(14px,1.8vw,28px));margin-inline:var(--ws-gutter);min-width:0}
+#histbar{display:grid;gap:12px;padding:18px 0 12px}
+.hist-metrics{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hist-metrics .ws-metric{flex-direction:row;align-items:baseline;gap:6px;padding:5px 11px;min-height:0}
+.hist-metrics .ws-metric .ws-value{font-size:14px}
+.hist-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.hist-tab{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.hist-tab:hover{color:var(--ink);background:var(--surface-2)}
+.hist-tab[aria-selected="true"]{color:var(--ink);background:color-mix(in srgb,var(--accent) 14%,var(--surface-2));border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
+.hist-tab-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--surface-2);color:var(--muted)}
+.hist-tab-n.has-hits{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.hist-badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hist-link{white-space:nowrap;width:1%;text-align:right}
+.hist-acts{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}
+.hist-filters,.lgfilters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:0}
+.hist-filters select{min-width:0;max-width:min(100%,240px)}
+.hist-count,.lgcount{margin-left:auto;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+#htbl .hist-when{width:clamp(104px,10vw,180px);color:var(--mute);font-variant-numeric:tabular-nums}
+#htbl .hist-model{width:clamp(160px,15vw,300px);overflow-wrap:anywhere}
+#htbl .hist-result{width:clamp(150px,12vw,220px)}
+#htbl .hist-link{width:140px}
+#htbl .hist-title .linkbtn{font-weight:700}
+.hist-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;margin-top:4px;color:var(--mute);font-size:12px}
+#htbl tbody tr:nth-child(even){background:var(--zebra)}
+#htbl tbody tr:hover{background:var(--hover)}
+#settings,#learning,#logs{--gut:var(--dashboard-gutter,clamp(12px,1vw,24px));background:var(--bg)}
+:is(#settings,#learning,#logs) .sptop{position:static;padding:18px var(--gut) 0;background:var(--bg);border:0;min-width:0}
+:is(#settings,#learning,#logs) .spc{flex:0 0 auto;min-width:0;margin:14px var(--gut) 24px;padding:clamp(16px,2vw,28px);background:var(--surface);border:1px solid var(--line);border-radius:10px}
+:is(#settings,#learning,#logs) .spsh{margin-bottom:14px}
+:is(#settings,#learning,#logs) .sptabs{margin-top:14px;padding:4px;gap:4px;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+:is(#settings,#learning,#logs) .sptabs a{padding:7px 11px;margin:0;border:1px solid transparent;border-radius:7px}
+:is(#settings,#learning,#logs) .sptabs a:hover{background:var(--hover)}
+:is(#settings,#learning,#logs) .sptabs a[aria-current="page"]{border-color:transparent;background:var(--signal-bg);color:var(--signal);font-weight:650}
+:is(#settings,#learning,#logs) .sptabs a:focus-visible{outline-offset:-2px}
+#settings .spbar{margin-top:auto;flex-wrap:wrap}
+#settings .spc .field{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:clamp(18px,3vw,56px)}
+#settings .spc .fctl .stsel{min-width:min(260px,100%);max-width:100%}
+#learning .spc .qstats>.qs{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface2)}
+#learning .spc .qstats>.qs .qv{font-size:21px;font-family:var(--display)}
+#logs .lgbar{display:grid;gap:10px}
+#logs .lgmetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0;background:transparent;overflow:visible}
+#logs .lgmetrics button{display:flex;justify-content:space-between;gap:6px;min-width:0;min-height:48px;height:auto;padding:8px 12px;text-align:left;font-weight:650;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink)}
+#logs .lgmetrics button:hover{background:var(--hover)}
+#logs .lgmetrics button[aria-pressed="true"]{border-color:var(--signal);color:var(--signal);background:var(--signal-bg)}
+#logs .lgmetrics .c{font:750 clamp(17px,2vw,25px)/1 var(--display);font-variant-numeric:tabular-nums;opacity:1}
+#logs .lgfilters{background:var(--bg)}
+#logs .lgempty{border:1px dashed var(--line-strong);border-radius:8px;padding:20px 12px}
+@media(min-width:1440px){
+  :is(#settings,#learning,#logs) .sptabs{flex-wrap:wrap;overflow:visible}
+}
+@media(max-width:1180px){
+  #htbl .hist-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"title title" "when model" "result link";gap:7px 10px}
+  #htbl .hist-row :is(.hist-when,.hist-model,.hist-result,.hist-link){width:auto}
+  #htbl .hist-when{text-align:left}
+  #settings .spc .field{grid-template-columns:minmax(0,1fr)}
+  #logs .lgtbl tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:start}
+  #logs .lgtbl td{overflow-wrap:anywhere}
+}
+@media(max-width:620px){
+  .hist-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ws-metric{padding:8px 10px}
+  #histbar,:is(#settings,#learning,#logs) .sptop{padding-top:14px}
+  #logs .lgmetrics button{padding:7px;font-size:12px}
+  #logs .lgfilters .search{flex-basis:100%}
+  #learning .spc .qstats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #settings .spbar .hint{flex:1 1 100%}
+}
+.app:has(#histbar:not([hidden]),#logs:not([hidden])) .head-actions :is(#refresh,#updated){display:none}
+#logs .lgfilters .lgcount{margin:0 0 0 auto}
+#settings .fctl .seg button[aria-checked="true"]{background:var(--signal-bg);color:var(--signal)}

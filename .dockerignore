@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!claude-code.version
+!app
+**/__pycache__
+**/*.pyc
+**/*.tmp

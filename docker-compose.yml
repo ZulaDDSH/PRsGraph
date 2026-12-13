@@ -1,0 +1,80 @@
+name: pr-review
+
+services:
+  pr-review:
+    build: .
+    image: pr-review:local
+    container_name: pr-review
+    restart: unless-stopped
+    user: "10001:10001"
+    networks: [pr-review]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 2048
+    environment:
+      REPOS: ${REPOS:-}
+      ALLOWED_USERS: ${ALLOWED_USERS:-*}
+      SETTINGS_OWNERS: ${SETTINGS_OWNERS:-}
+      MCP_ORG: ${MCP_ORG:-}
+      MCP_TEAM: ${MCP_TEAM:-}
+      MCP_CLIENT_HEADER: ${MCP_CLIENT_HEADER:-}
+      SIZE_LIMITS: ${SIZE_LIMITS:-}
+      DASHBOARD_URL: ${DASHBOARD_URL:-}
+      ADVISORY_REPO: ${ADVISORY_REPO-example-org/example-repo}
+      ADVISORY_PROJECT: ${ADVISORY_PROJECT-}
+      REVIEWER_UID_BASE: ${REVIEWER_UID_BASE:-20000}
+      REVIEWER_UID_COUNT: ${REVIEWER_UID_COUNT:-256}
+      DATA_DIR: /work
+      CHECKOUT_DIR: /checkouts
+      REVIEW_ISOLATION: ${REVIEW_ISOLATION:-auto}
+      HOME: /home/claude
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      OPENCODE_MODELS: ${OPENCODE_MODELS:-}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      OPENCODE_BASE_URL: ${OPENCODE_BASE_URL:-https://opencode.ai/inference/go}
+      META_API_KEY: ${META_API_KEY:-}
+      META_BASE_URL: ${META_BASE_URL:-https://api.meta.ai}
+      OPENCODE_USAGE_URL: ${OPENCODE_USAGE_URL:-}
+      OPENCODE_ZEN_URL: ${OPENCODE_ZEN_URL:-https://opencode.ai/zen/v1}
+      OPENCODE_TRIAGE_MODEL: ${OPENCODE_TRIAGE_MODEL:-deepseek-v4.1-flash-free}
+      OPENCODE_TRIAGE_FALLBACK: ${OPENCODE_TRIAGE_FALLBACK:-}
+      OPENCODE_EMBED_MODEL: ${OPENCODE_EMBED_MODEL:-}
+      OPENCODE_ZEN_HELPERS: ${OPENCODE_ZEN_HELPERS:-1}
+      LOCAL_MODEL_URL: ${LOCAL_MODEL_URL:-}
+      LOCAL_MODEL_NAME: ${LOCAL_MODEL_NAME:-}
+      LOCAL_EMBED_MODEL: ${LOCAL_EMBED_MODEL:-}
+      LOCAL_TRIAGE_MODEL: ${LOCAL_TRIAGE_MODEL:-}
+      REVIEW_WORKERS: ${REVIEW_WORKERS:-3}
+      CLAUDE_SLOTS: ${CLAUDE_SLOTS:-5}
+      REVIEW_PART_WORKERS: ${REVIEW_PART_WORKERS:-4}
+      OPENCODE_CALLS: ${OPENCODE_CALLS:-4}
+      OPENCODE_EXPLORE_TIMEOUT: ${OPENCODE_EXPLORE_TIMEOUT:-300}
+    volumes:
+      - ./app:/app:ro
+      - ./secrets:/run/secrets:ro
+      - pr-review-work:/work
+      - pr-review-checkouts:/checkouts
+      - pr-review-home:/home/claude
+    command: ["python", "/app/pr_review.py"]
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.2
+    container_name: oauth2-proxy
+    restart: unless-stopped
+    networks: [pr-review]
+    env_file: ./oauth2-proxy.env
+
+networks:
+  pr-review:
+    name: ${PROXY_NETWORK:-pr-review}
+
+volumes:
+  pr-review-work:
+  pr-review-checkouts:
+  pr-review-home:

@@ -1,0 +1,45 @@
+name: pr-review-worker
+
+services:
+  worker:
+    image: pr-review-iso:local
+    container_name: pr-review-worker
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["setpriv", "--reuid=10001", "--regid=10001", "--clear-groups", "--inh-caps=+chown,+kill,+setuid,+setgid", "--ambient-caps=+chown,+kill,+setuid,+setgid"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, KILL, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${WORKER_MEM:-10g}
+    pids_limit: 1024
+    ports: ["127.0.0.1:8092:8092"]
+    environment:
+      REPOS: example-org/example-tools,example-org/example-repo,example-org/example-engine
+      WORKER_SLOTS: ${WORKER_SLOTS:-12}
+      WORKER_PORT: "8092"
+      DATA_DIR: /work
+      CHECKOUT_DIR: /checkouts
+      CHECKOUT_CAPACITY_BYTES: ${CHECKOUT_CAPACITY_BYTES:-20000000000}
+      REVIEW_ISOLATION: ${REVIEW_ISOLATION:-auto}
+      HOME: /home/claude
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./app:/app:ro
+      - ./secrets:/run/secrets:ro
+      - worker-work:/work
+      - worker-home:/home/claude
+      - type: bind
+        source: ${CHECKOUT_DISK_PATH:?Set CHECKOUT_DISK_PATH to a dedicated mounted filesystem root}
+        target: /checkouts
+        bind:
+          create_host_path: false
+    command: ["python", "/app/worker.py"]
+
+volumes:
+  worker-work:
+  worker-home:

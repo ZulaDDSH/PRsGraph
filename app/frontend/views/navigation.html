@@ -1,0 +1,31 @@
+  <header class="topbar">
+    <div class="identity"><span class="identity-mark" aria-hidden="true">{{garden_icon}}</span><h1 class="brand">PR Reviews</h1></div>
+    <nav class="nav" aria-label="Dashboard">
+    <div class="nav-group" role="group" aria-label="Review">
+    <button class="btn" id="queueBtn" type="button" aria-pressed="true" aria-controls="tablewrap">Pull requests</button>
+    <button class="btn" id="histBtn" type="button" aria-pressed="false" aria-controls="histwrap" title="Every review ever made, including ones for closed pull requests and ones replaced by a re-run">History</button>
+    </div>
+    <div class="nav-group" role="group" aria-label="Ops">
+    <button class="btn" id="missionBtn" type="button" aria-pressed="false" aria-controls="mission" title="MCP audit trail, 30-day trash bin, collision radar, and standup digest">Mission</button>
+    <button class="btn" id="logsBtn" type="button" aria-pressed="false" aria-controls="logs" title="Errors and warnings the server ran into">Logs</button>
+    <a class="btn" id="flowBtn" href="/review/flow" target="_blank" rel="noopener noreferrer" title="Owner-only live animated Progress Flow &amp; Dev Hive" hidden>Flow</a>
+    </div>
+    <div class="nav-group" role="group" aria-label="Knowledge">
+    <button class="btn" id="goalsBtn" type="button" aria-pressed="false" aria-controls="goals" title="Goals, their segments and milestones">Goals</button>
+    <button class="btn" id="codegraphsBtn" type="button" aria-pressed="false" aria-controls="codegraphs" title="Draw how code fits together">Code graphs</button>
+    <button class="btn" id="auditsBtn" type="button" aria-pressed="false" aria-controls="audits" title="Run repository-wide Radicle data, API boundary, spaghetti, and one-off audits">Audits</button>
+    <a class="btn" id="runtimeBtn" href="/review/runtime" target="_blank" rel="noopener noreferrer" title="Runtime status and audit page">Runtime status</a>
+    <button class="btn" id="learningBtn" type="button" aria-pressed="false" aria-controls="learning" title="What the reviewer has learned from the team">Learning</button>
+    <button class="btn" id="chatBtn" type="button" aria-pressed="false" aria-controls="chat" title="Shared room where AI agents and developers can talk together">Chat</button>
+    <button class="btn" id="docsBtn" type="button" aria-pressed="false" aria-controls="chat" title="Shared documents and images vault">Docs</button>
+    <button class="btn" id="changelogBtn" type="button" aria-pressed="false" aria-controls="changelog" title="Recent platform updates and merged PRs">Changelog</button>
+    </div>
+    <button class="btn" id="settingsBtn" type="button" aria-pressed="false" aria-controls="settings" hidden>Settings</button>
+    </nav>
+    <div class="head-actions">
+      <span class="updated" id="updated">Loading…</span>
+      <button class="btn" id="refresh" type="button">Refresh</button>
+      <button class="btn" id="usageBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="usagePop" title="How much of the server's OpenCode and Claude allowance is left" hidden>Usage</button>
+      <button class="btn icon-btn" id="theme" type="button"></button>
+    </div>
+  </header>

@@ -1,0 +1,63 @@
+/* Target Code Projection & Code Proof Verification styles */
+.gp-panel{display:flex;flex-direction:column;gap:10px}
+.gp-dual-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--line)}
+.gp-dual-meters{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.gp-meter{display:flex;align-items:baseline;gap:6px;font-size:12.5px}
+.gp-meter-lbl{color:var(--mute);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.gp-meter strong{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+.gp-meter strong.is-ok{color:var(--moss)}
+.gp-meter strong.is-warn{color:var(--brass)}
+.gp-conf{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mute);background:var(--surface2)}
+.gp-conf.is-high{color:var(--moss);border-color:rgba(74,222,128,.45);background:var(--moss-bg)}
+.gp-conf.is-med{color:var(--brass);border-color:rgba(245,158,11,.45);background:var(--brass-bg)}
+.gp-dual-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gp-mismatch{padding:8px 12px;border-radius:8px;border:1px solid rgba(245,158,11,.5);background:rgba(180,83,9,.16);font-size:12.5px;color:var(--ink)}
+.gp-mismatch strong{color:var(--brass)}
+.gp-editor{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--focus)}
+.gp-ed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:960px){.gp-ed-grid{grid-template-columns:minmax(0,1fr)}}
+.gp-ed-fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-h);font-weight:600}
+.gp-ed-ta{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface2);color:var(--ink);font-family:var(--mono);font-size:11.5px;resize:vertical}
+.gp-ed-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.gp-ed-chk{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink);cursor:pointer}
+.gp-svg-wrap{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--line);overflow-x:auto}
+.gp-svg{display:block;width:100%;height:auto;min-height:140px;max-height:420px}
+.gp-col-title{fill:var(--mute);font:700 10px/1 var(--ui);letter-spacing:.07em}
+.gp-edge{fill:none;stroke-width:2}
+.gp-edge.is-verified{stroke:var(--moss);opacity:.85}
+.gp-edge.is-missing{stroke:var(--signal);stroke-dasharray:6 4;opacity:.75}
+.gp-node-box{fill:var(--surface2);stroke:var(--line-strong);stroke-width:1.4}
+.gp-node.is-verified .gp-node-box{stroke:var(--moss);fill:rgba(21,128,61,.16)}
+.gp-node.is-isolated .gp-node-box{stroke:var(--brass);fill:rgba(180,83,9,.16)}
+.gp-node.is-missing .gp-node-box{stroke:var(--signal);stroke-dasharray:5 4;fill:rgba(37,99,235,.08)}
+.gp-node.is-still_present .gp-node-box{stroke:var(--ember);fill:rgba(185,28,28,.16)}
+.gp-node-lbl{fill:var(--ink);font:600 12px/1 var(--mono)}
+.gp-node-sub{fill:var(--mute);font:500 10.5px/1 var(--ui)}
+.gp-strike{stroke:var(--ember);stroke-width:1.6;opacity:.85}
+.gp-legend{display:flex;flex-wrap:wrap;gap:12px;padding-top:6px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute)}
+.gp-leg-item{display:inline-flex;align-items:center;gap:6px}
+.gp-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid var(--line-strong)}
+.gp-swatch.is-verified{border-color:var(--moss);background:rgba(21,128,61,.25)}
+.gp-swatch.is-isolated{border-color:var(--brass);background:rgba(180,83,9,.25)}
+.gp-swatch.is-missing{border-color:var(--signal);border-style:dashed;background:rgba(37,99,235,.12)}
+.gp-swatch.is-still_present{border-color:var(--ember);background:rgba(185,28,28,.25)}
+.gp-empty-svg{padding:18px;text-align:center;color:var(--mute);font-size:12.5px;border:1px dashed var(--line-strong);border-radius:8px;background:var(--surface)}
+.gp-contracts{display:flex;flex-direction:column;gap:4px}
+.gp-crow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;background:var(--surface);border:1px solid var(--line);font-size:12px}
+.gp-ckind{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--surface2);border:1px solid var(--line);color:var(--mute);letter-spacing:.04em}
+.gp-cstat{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
+.gp-cstat.is-verified{color:var(--moss);border-color:rgba(74,222,128,.45);background:var(--moss-bg)}
+.gp-cstat.is-isolated{color:var(--brass);border-color:rgba(245,158,11,.45);background:var(--brass-bg)}
+.gp-cstat.is-missing{color:var(--signal);border-color:rgba(96,165,250,.45);background:var(--signal-bg)}
+.gp-cstat.is-still_present{color:var(--ember);border-color:rgba(248,113,113,.45);background:var(--ember-bg)}
+.gp-ctarget{font-family:var(--mono);font-size:12px;color:var(--ink)}
+.gp-cdetail{color:var(--mute);margin-left:auto}
+.gl-code-tabs{display:inline-flex;padding:3px;border-radius:8px;background:var(--surface);border:1px solid var(--line);gap:2px;align-self:flex-start}
+.gl-code-tab{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:600 12px/1 var(--ui);cursor:pointer}
+.gl-code-tab[aria-pressed="true"]{background:var(--surface2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.gl-scope-ctx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12px}
+.gl-scope-ctx.is-scoped{border-color:rgba(96,165,250,.45);background:rgba(37,99,235,.08)}
+.gl-scope-ctx.is-whole{border-color:rgba(245,158,11,.5);background:rgba(180,83,9,.12)}
+.gl-scope-badge{font-weight:700;color:var(--ink);font-family:var(--mono);font-size:11.5px}
+.gl-scope-note{color:var(--brass);font-size:11.5px}
+.gl-scope-pills{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}

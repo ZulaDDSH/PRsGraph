@@ -1,0 +1,11 @@
+services:
+  pr-review:
+    environment:
+      CHECKOUT_CAPACITY_BYTES: ${CHECKOUT_CAPACITY_BYTES:-6000000000}
+    volumes:
+      - type: bind
+        source: ${CHECKOUT_DISK_PATH:?Set CHECKOUT_DISK_PATH to a dedicated mounted filesystem root}
+        target: /checkouts
+        bind:
+          create_host_path: false
+          propagation: rprivate

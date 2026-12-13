@@ -1,0 +1,8 @@
+[run]
+source = .
+omit = test_*.py
+
+[report]
+show_missing = False
+skip_empty = True
+fail_under = 85

@@ -1,0 +1,38 @@
+  <div id="notices"></div>
+  <section id="stats" aria-labelledby="queueTitle">
+    <div class="queue-heading">
+      <div><h2 id="queueTitle">Pull requests</h2>
+      <p>See what needs review, what still has findings, and which checks passed.</p></div>
+    </div>
+    <div class="ledger" id="queueMetrics" role="group" aria-label="Filter by review status"></div>
+    <div class="subtabs" id="queueSubTabs" role="group" aria-label="Filter within the selected status" hidden></div>
+  </section>
+  <div class="toolbar queue-tools">
+    <div class="queue-filters" role="group" aria-label="Pull request filters">
+    <div class="search" id="queueSearch"><label class="sr" for="q">Search pull requests</label><input id="q" type="search" placeholder="Search title, author, branch or #number" autocomplete="off" aria-keyshortcuts="/"><kbd class="search-key" aria-hidden="true">/</kbd></div>
+    <label class="sr" for="repos">Repository filter</label>
+    <select id="repos"><option value="all">All repositories</option></select>
+    <label class="sr" for="author">Author filter</label>
+    <select id="author" title="Show only one person's pull requests"><option value="all">All authors</option></select>
+    <label class="sr" for="status">Status filter</label>
+    <select id="status"><option value="all">All statuses</option><option value="need">Needs review</option><option value="progress">In progress</option><option value="ci_running">CI running</option><option value="done">No open findings: all</option><option value="ready_to_merge">No open findings: ready to merge</option><option value="done_not_ready">No open findings: not ready yet</option><option value="blocked">Open findings and blocked: all</option><option value="findings">Open findings and blocked: open findings</option><option value="ci_failed">Open findings and blocked: CI failing</option><option value="incomplete">Open findings and blocked: review incomplete</option><option value="failed">Open findings and blocked: review failed</option></select>
+    <label class="sr" for="reviewed">Last review activity</label>
+    <select id="reviewed" title="When a review of the pull request was last done"><option value="all">Last review: any time</option><option value="hour">Reviewed in the last hour</option><option value="day">Reviewed in the last 24 hours</option><option value="week">Reviewed in the last 7 days</option><option value="older">Last reviewed over 7 days ago</option><option value="never">Never reviewed</option></select>
+    <label class="toggle"><input type="checkbox" id="hideDrafts"> Hide drafts</label>
+    <label class="sr" for="sort">Sort</label>
+    <select id="sort"><option value="updated">Sort: newest commit</option><option value="oldest">Sort: oldest commit</option><option value="number">Sort: number</option><option value="size">Sort: size</option><option value="status">Sort: needs attention</option></select>
+    <button class="btn" id="resetFilters" type="button" hidden>Clear filters</button>
+    </div>
+    <div class="queue-actions">
+    <div class="queue-result"><strong>Review queue</strong><span class="queue-meta" id="queueCount" role="status"></span></div>
+    <button class="btn primary sm" id="reviewAll" type="button" hidden>Review all (<span id="allCount">0</span>)</button>
+    <label class="toggle"><input type="checkbox" id="selAll"> Select visible</label>
+    <button class="btn sm" id="clearSelection" type="button" hidden>Clear selection</button>
+    <span class="queue-meta" id="hiddenSelection" role="status" hidden></span>
+    <div class="batch" id="batch" role="group" aria-label="Batch review" hidden>
+      <label class="sr" for="batchModel">Model for selected pull requests</label><select id="batchModel"></select>
+      <label class="sr" for="batchEffort">Depth for selected pull requests</label><select id="batchEffort"></select>
+      <button class="btn primary" id="reviewSelected" type="button" disabled>Review selected (<span id="selCount">0</span>)</button>
+    </div>
+    </div>
+  </div>

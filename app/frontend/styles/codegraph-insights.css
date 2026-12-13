@@ -1,0 +1,64 @@
+/* CodeGraph Insights: Architecture Health Trendline & PR Blast-Radius Card */
+.cgi-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.cgi-card.is-loading,.cgi-card.is-empty{padding:10px 14px}
+.cgi-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.cgi-head-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.cgi-title{margin:0;font:700 13.5px/1.3 var(--display);color:var(--ink)}
+.cgi-sub{font-size:11.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.cgi-muted{font-size:12px;color:var(--mute)}
+.cgi-err{font-size:12px;color:var(--ember)}
+.cgi-summary{margin:0;font-size:12.5px;line-height:1.45;color:var(--ink-h,var(--ink))}
+
+/* Delta pills */
+.cgi-deltas{display:flex;flex-wrap:wrap;gap:5px}
+.cgi-delta{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font:600 11px/1.35 var(--mono);font-variant-numeric:tabular-nums}
+.cgi-delta.is-good{color:var(--moss);background:var(--moss-bg);border-color:var(--moss)}
+.cgi-delta.is-bad{color:var(--ember);background:var(--ember-bg);border-color:var(--ember)}
+.cgi-delta.is-flat{color:var(--mute);background:var(--surface2);border-color:var(--line)}
+
+/* Trendline SVG */
+.cgi-chart-wrap{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface2);padding:6px 4px 2px;overflow:hidden}
+.cgi-trend-svg{display:block;width:100%;height:auto;max-height:170px}
+.cgi-grid-line{stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}
+.cgi-axis-lbl{fill:var(--mute);font:500 10px/1 var(--mono)}
+.cgi-line{vector-effect:non-scaling-stroke}
+.cgi-dot{cursor:pointer;stroke:var(--surface);stroke-width:1.2}
+.cgi-dot:hover{r:4.6}
+
+.cgi-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:11.5px;color:var(--mute)}
+.cgi-leg-item{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.cgi-leg-swatch{width:10px;height:10px;border-radius:3px;flex:none}
+
+/* PR Blast Radius card */
+.cgi-blast{border-left:3px solid var(--line-strong)}
+.cgi-blast.is-low{border-left-color:var(--moss)}
+.cgi-blast.is-medium{border-left-color:var(--brass)}
+.cgi-blast.is-high{border-left-color:var(--ember)}
+.cgi-blast.is-critical{border-left-color:var(--ember)}
+
+.cgi-risk{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:700 10.5px/1.35 var(--mono);letter-spacing:.03em;border:1px solid var(--line)}
+.cgi-risk.is-low{color:var(--moss);background:var(--moss-bg);border-color:var(--moss)}
+.cgi-risk.is-medium{color:var(--brass);background:var(--brass-bg);border-color:var(--brass)}
+.cgi-risk.is-high{color:var(--ember);background:var(--ember-bg);border-color:var(--ember)}
+.cgi-risk.is-critical{color:var(--ember);background:var(--ember-bg);border-color:var(--ember)}
+
+.cgi-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px}
+.cgi-stat{display:flex;flex-direction:column;gap:1px;padding:7px 9px;border-radius:7px;background:var(--surface2);border:1px solid var(--line)}
+.cgi-stat b{font:700 15px/1.15 var(--display);font-variant-numeric:tabular-nums;color:var(--ink)}
+.cgi-stat span{font-size:11px;color:var(--mute)}
+
+.cgi-warns{display:flex;flex-direction:column;gap:5px}
+.cgi-warn{padding:6px 9px;border-radius:7px;font-size:12px;line-height:1.4;border:1px solid var(--line);overflow-wrap:anywhere}
+.cgi-warn.is-cycle{background:var(--brass-bg);border-color:var(--brass);color:var(--ink)}
+.cgi-warn.is-hotspot{background:var(--ember-bg);border-color:var(--ember);color:var(--ink)}
+
+.cgi-mods{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.cgi-mods-lbl{font-size:11px;font-weight:600;color:var(--mute);margin-right:2px}
+.cgi-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font:500 11px/1.35 var(--mono);color:var(--ink)}
+.cgi-chip.is-more{color:var(--mute)}
+
+.cgi-open-btn{height:28px;padding:0 10px;font-size:12px;font-weight:600}
+
+@media (max-width:640px){
+  .cgi-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

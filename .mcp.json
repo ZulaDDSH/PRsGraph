@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "pr-review": {
+      "type": "http",
+      "url": "https://review.example.com/review/mcp",
+      "headersHelper": "python tools/mcp/auth_header.py"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+/* Logs page: a filter bar and one full-width table of errors, newest first. */
+.sptabs a .c{margin-left:6px;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
+.lgbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0}
+.lgbar .search{max-width:520px}
+.lgwrap{border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--surface)}
+.lgtbl td{vertical-align:top}
+.lgtbl tbody tr:nth-child(even){background:var(--zebra)}
+.lgtbl .lg-when{width:118px;white-space:nowrap;color:var(--mute)}.lgtbl .lg-src{width:132px}.lgtbl .lg-pr{width:170px}.lgtbl .lg-model{width:150px}
+.lgwhat{font-weight:600}
+.lgtext{margin-top:2px;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.lgrep{margin:4px 0 0;font-size:12px;color:var(--brass)}
+.lgwhat .chip{margin-right:6px;vertical-align:1px}
+.lgres{margin:4px 0 0;font-size:12px;color:var(--mute)}.lgres.back{color:var(--ember)}
+.lgtbl .lg-act{width:112px;text-align:right}.lgtbl .lg-act .btn{white-space:nowrap}
+.lgtbl tr.done .lgwhat,.lgtbl tr.done .lgtext{color:var(--mute)}
+.lgtrace{margin-top:6px}.lgtrace summary{cursor:pointer;font-size:12px;color:var(--mute);width:max-content}
+.lgtrace pre{margin:6px 0 0;padding:10px 12px;max-height:360px;overflow:auto;background:var(--code);border:1px solid var(--line);border-radius:6px;font:12px/1.5 var(--mono);white-space:pre}
+.mono{font-family:var(--mono)}
+.lgempty{padding:40px 0;text-align:center}.lgempty h4{margin:0 0 4px;font-size:15px}
+.lgmore{display:flex;justify-content:center;padding:16px 0}
+@media (max-width:1180px){.lgtbl thead{display:none}.lgtbl tbody{display:block}.lgtbl tr{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;padding:12px;border-bottom:1px solid var(--line)}
+  .lgtbl td{display:block;width:auto!important;padding:0;border:0}.lgtbl .lg-msg{grid-column:1/-1}.lgtbl .lg-pr,.lgtbl .lg-model{font-size:13px}.lgtbl .lg-act{text-align:right}}
+
+.lgbulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.lgbulk label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.lgbulk input,.lg-pick input{width:18px;height:18px;margin:0;vertical-align:middle}
+.lgtbl .lg-pick{width:42px;text-align:center}
+.lgtbl tbody tr.lgselected{background:var(--hover,var(--zebra))}
+@media (max-width:1180px){.lgtbl-bulk tr{grid-template-columns:auto auto minmax(0,1fr) auto}.lgtbl-bulk .lg-pick{grid-column:1}.lgtbl-bulk .lg-act{grid-column:4}}

@@ -1,0 +1,61 @@
+.spage{--gut:clamp(16px,3vw,48px);background:var(--surface);flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.sptop{position:sticky;top:0;z-index:2;padding:18px var(--gut) 0;background:var(--surface);border-bottom:1px solid var(--line)}
+.sphead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sphead h2{margin:0;font:700 22px/1.2 var(--display)}.sphead h2:focus{outline:none}
+.sphead select{margin-left:auto}
+.sptabs{display:flex;gap:4px;margin:14px 0 0;overflow-x:auto;scrollbar-width:thin}
+.sptabs a{flex:none;padding:9px 12px 11px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--mute);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.sptabs a:hover{color:var(--ink)}
+.sptabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink)}
+.spc{flex:1;padding:28px var(--gut) 40px}
+.spsh{margin:0 0 8px}.spsh h3{margin:0;font:700 18px/1.3 var(--display)}.spsh p{margin:4px 0 0;color:var(--mute);max-width:90ch}
+.spc>.callout{margin:16px 0;max-width:none}
+/* A setting is one full-width row: its name and description on the left, its control on the right, a thin line between rows. */
+.spc .field{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:48px;align-items:start;margin:0;padding:20px 0;border-top:1px solid var(--line)}
+.spsh+.field,.spsh+.callout+.field{margin-top:16px}
+.spc .fmeta .fl{margin:0 0 4px;font-size:14px}.spc .fmeta .hint{margin:2px 0 0;max-width:70ch}
+.spc .fctl{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.spc .fctl:has(>.btn:only-child),.spc .fctl:has(>.strow:only-child){align-items:flex-end}
+@media(max-width:1180px){.spc .fctl:has(>.btn:only-child),.spc .fctl:has(>.strow:only-child){align-items:flex-start}}
+.spc .fctl .stsel{min-width:260px}.spc .fctl .strow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.spc .fctl .stin{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;height:32px;padding:0 10px;flex:1 1 260px;max-width:420px;min-width:0}
+.spc .fctl .ta{align-self:stretch}.spc .fctl .switch{margin-top:2px}
+.spc .qrow{padding:20px 0}
+.spc .wide{margin:16px 0 0;padding:20px 0 0;border-top:1px solid var(--line)}
+.spc>.hint,.spc>h4,.spc>ul,.spc>.qstats,.spc>.row{max-width:none}
+.spc>h4{margin:24px 0 6px;font-size:14px}
+.spbar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px var(--gut);background:var(--surface);border-top:1px solid var(--line)}
+.spbar .hint{margin:0 auto 0 0}.spbar.dirty .hint{color:var(--brass);font-weight:600}
+.pn{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.qrow{padding:10px 0;border-top:1px solid var(--line)}.qrow:first-of-type{border-top:0}
+.qstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 16px;margin:8px 0}
+.qs{display:flex;flex-direction:column}.ql{font-size:12px;color:var(--mute)}.qv{font-weight:600;font-variant-numeric:tabular-nums}
+.qbars{display:flex;align-items:flex-end;gap:3px;height:36px;padding:2px 0;border-bottom:1px solid var(--line)}
+.qb{flex:0 0 8px;background:var(--moss);border-radius:2px 2px 0 0}.qb.mid{background:var(--brass)}.qb.low{background:var(--ember)}
+/* the Usage menu: one bar per usage window, with how much is left and when it resets. */
+.ums{display:flex;flex-direction:column;gap:14px;align-self:stretch}
+.um .umh{display:flex;justify-content:space-between;gap:12px;font-size:13px}.um .uml{font-weight:600}.um .umv{font-weight:600;font-variant-numeric:tabular-nums}
+.umv.ok{color:var(--moss)}.umv.warn{color:var(--brass)}.umv.bad{color:var(--ember)}
+.umbar{display:block;height:8px;margin:6px 0 0;background:var(--neu-bg);border-radius:4px;overflow:hidden}
+.umfill{display:block;height:100%;border-radius:4px}.umfill.ok{background:var(--moss)}.umfill.warn{background:var(--brass)}.umfill.bad{background:var(--ember)}
+.ugtop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 10px}.ugtop .hint{margin:0!important;font-size:12px}
+.ugf{margin-top:8px;font-size:12px}.ugr{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-top:1px solid var(--line)}.ugr span:first-child{overflow-wrap:anywhere}.ugr span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+#usagePop{width:340px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);box-sizing:border-box;overflow:auto;padding:12px}#usagePop .ugtop .btn{width:auto;height:28px}
+.upc{padding:10px 0;border-top:1px solid var(--line)}.upc .uph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.upc .uph strong{font-size:14px}
+.upc .hint{margin:6px 0 0;font-size:12px}.upc .ums{gap:10px}
+.grd{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:6px}.grd h4{margin:0 0 4px;font-size:13px}.grd p{margin:4px 0 0;font-size:13px}
+.grd ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+/* Settings > Presets: the preview under a preset's row lists what applying it changes. Its own table rules, so the narrow-screen rules for the pull request table do not apply. */
+.pspv{padding:0 0 20px}.pspv h4{margin:0 0 10px;font-size:14px}
+.pstbl{display:table;width:100%;table-layout:auto;margin:0 0 12px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.pstbl thead{display:table-header-group}.pstbl tbody{display:table-row-group}.pstbl thead th{position:static;padding:8px 12px}
+.pstbl td{display:table-cell;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px;overflow-wrap:anywhere}
+.pstbl tbody tr:last-child td{border-bottom:0}.pstbl .pstab{display:block;margin-top:2px;font-size:12px;color:var(--mute)}.pstbl .psnew{font-weight:600}
+.pspv .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.field{margin-bottom:14px}
+.fl{margin-bottom:6px;font-weight:600;font-size:13px}
+.spage .hint{margin:6px 0 0;font-size:12px;color:var(--mute)}
+.ta{display:block;width:100%;min-height:96px;padding:8px 10px;font:inherit;font-size:13px;color:var(--ink);background:var(--surface2);border:1px solid var(--line-strong);border-radius:6px;resize:vertical}
+.chip.warn{background:var(--brass-bg);color:var(--brass)}
+.inp{font:inherit;font-size:13px;color:var(--ink);background:var(--surface2);border:1px solid var(--line-strong);border-radius:6px;height:32px;padding:0 10px;width:100%}
+.fnd .fr{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}.fnd .fr .inp{flex:1 1 220px;width:auto;height:28px}

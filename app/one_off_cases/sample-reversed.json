@@ -1,0 +1,4 @@
+{
+  "config": {"terms": ["HeroOne", "HeroTwo"]},
+  "expect": ["001234:ExampleMod.esm", "005678:ExampleMod.esm", "HeroOne", "HeroTwo"]
+}

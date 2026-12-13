@@ -1,0 +1,4 @@
+{
+  "config": {"terms": ["HeroOne", "HeroTwo"]},
+  "expect": []
+}

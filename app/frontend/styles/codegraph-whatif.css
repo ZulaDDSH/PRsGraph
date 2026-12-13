@@ -1,0 +1,220 @@
+/* Interactive "What-If" Refactor Simulator bar and edge-cut affordances */
+
+.cg-whatif-bar{
+  position:relative;
+  z-index:8;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:10px 12px;
+  border:1px solid var(--line-strong);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:var(--shadow);
+  font-size:12.5px;
+}
+
+.rg-stage-wrap .cg-whatif-bar{
+  position:absolute;
+  left:10px;
+  right:10px;
+  bottom:46px;
+  max-width:920px;
+  margin:0 auto;
+}
+
+.cg-whatif-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 12px;
+}
+
+.cg-whatif-title{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+
+.cg-whatif-badge{
+  display:inline-flex;
+  align-items:center;
+  height:22px;
+  padding:0 8px;
+  border-radius:999px;
+  background:var(--signal-bg);
+  border:1px solid var(--signal);
+  color:var(--signal);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+.cg-whatif-hint{
+  color:var(--mute);
+  font-size:12px;
+}
+
+.cg-whatif-actions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+}
+
+.cg-whatif-actions .btn{
+  height:28px;
+  padding:0 10px;
+  font-size:12px;
+  font-weight:550;
+}
+
+.cg-whatif-actions .btn:disabled{
+  opacity:.48;
+  cursor:not-allowed;
+}
+
+.cg-whatif-metrics{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+}
+
+.cg-whatif-metric{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 9px;
+  border-radius:7px;
+  background:var(--surface2);
+  border:1px solid var(--line);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+
+.cg-whatif-metric-lbl{
+  color:var(--mute);
+  font-weight:550;
+}
+
+.cg-whatif-metric-val{
+  color:var(--ink);
+  font-weight:700;
+}
+
+.cg-whatif-delta{
+  display:inline-flex;
+  align-items:center;
+  padding:1px 6px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+
+.cg-whatif-delta.is-improved{
+  background:var(--moss-bg);
+  color:var(--moss);
+  border:1px solid var(--moss);
+}
+
+.cg-whatif-delta.is-neutral{
+  background:var(--neu-bg);
+  color:var(--mute);
+  border:1px solid var(--line);
+}
+
+.cg-whatif-chips{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:5px;
+  max-height:84px;
+  overflow-y:auto;
+  padding-top:6px;
+  border-top:1px solid var(--line);
+}
+
+.cg-whatif-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  max-width:100%;
+  height:24px;
+  padding:0 4px 0 9px;
+  border-radius:999px;
+  background:var(--surface2);
+  border:1px dashed var(--line-strong);
+  color:var(--ink);
+  font-size:11.5px;
+  font-family:var(--mono,ui-monospace,monospace);
+}
+
+.cg-whatif-chip-text{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  max-width:280px;
+}
+
+.cg-whatif-chip-rm{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:18px;
+  height:18px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:var(--mute);
+  font-size:14px;
+  line-height:1;
+  cursor:pointer;
+}
+
+.cg-whatif-chip-rm:hover{
+  background:var(--ember-bg);
+  color:var(--ember);
+}
+
+.cg-whatif-chip-rm:focus-visible{
+  outline:2px solid var(--focus);
+  outline-offset:1px;
+}
+
+/* What-If interactive mode affordances */
+.cg-whatif-mode .rg-canvas{
+  cursor:crosshair;
+}
+
+.cg-whatif-mode svg .cg-edge,
+.cg-whatif-mode svg [data-edge]{
+  cursor:pointer;
+  transition:stroke .14s ease, stroke-width .14s ease, stroke-opacity .14s ease;
+}
+
+.cg-whatif-mode svg .cg-edge:hover,
+.cg-whatif-mode svg [data-edge]:hover{
+  stroke:var(--ember,#dc2626);
+  stroke-opacity:.95;
+  stroke-width:3px;
+}
+
+@media (max-width:760px){
+  .rg-stage-wrap .cg-whatif-bar{
+    left:6px;
+    right:6px;
+    bottom:52px;
+    padding:8px 10px;
+  }
+  .cg-whatif-chip-text{
+    max-width:180px;
+  }
+}

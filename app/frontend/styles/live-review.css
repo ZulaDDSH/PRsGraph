@@ -1,0 +1,35 @@
+/* Live review page: what one review is doing, stage by stage, with the model's own output. */
+.lvsub{margin:6px 0 14px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.lvstats{display:flex;flex-wrap:wrap;margin:0 0 28px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lvstats>div{flex:1 1 130px;min-width:0;padding:12px 16px 12px 0}
+.lvstats>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.lvstats dt{font-size:12px;color:var(--mute)}
+.lvstats dd{margin:2px 0 0;font:700 20px/1.25 var(--display);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvsec{margin:0 0 32px}
+.lvsec .spsh h3{display:flex;align-items:center;gap:8px}
+.lvbar{display:flex;height:10px;margin:14px 0 16px;border-radius:5px;overflow:hidden;background:var(--neu-bg)}
+.lvbar span{min-width:4px;border-right:2px solid var(--surface)}.lvbar span:last-child{border-right:0}
+.lvbar .done{background:var(--moss)}.lvbar .running{background:var(--signal);animation:breathe 1.4s ease-in-out infinite}.lvbar .failed{background:var(--ember)}
+.lvtbl td{vertical-align:top}
+.lvtbl tbody tr:nth-child(even){background:var(--zebra)}
+.lvtbl tbody tr.run{background:var(--signal-bg)}
+.lvtbl .n{width:48px;color:var(--mute);font-variant-numeric:tabular-nums}.lvtbl .who{width:190px}.lvtbl .at,.lvtbl .took{width:100px;font-variant-numeric:tabular-nums}.lvtbl .tok{width:110px;text-align:right;font-variant-numeric:tabular-nums}
+.lvtbl .sn{font-weight:600}.lvtbl .sd{margin-top:2px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.lvtbl .ico{vertical-align:-2px}
+.lvq{margin:8px 0 0;padding-left:20px}.lvq li{margin:2px 0}
+.lvfbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.lvfeed{max-height:min(64vh,760px);overflow:auto;padding:8px 0;background:var(--code);border:1px solid var(--line);border-radius:8px;font:12.5px/1.55 var(--mono)}
+.lvl{display:grid;grid-template-columns:60px 80px minmax(0,1fr);gap:12px;padding:2px 16px}
+.lvl .lvt{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+.lvl .lvk{padding-top:1px;color:var(--mute);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.lvl .lvx{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lvl.k-step{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font:600 13px/1.45 var(--ui)}
+.lvl.k-step:first-child{margin-top:0;padding-top:2px;border-top:0}
+.lvl.k-step .lvk{color:var(--ink)}
+.lvl.k-output .lvx{font:13.5px/1.55 var(--ui)}
+.lvl.k-tool .lvx{color:var(--signal)}
+.lvl.k-thinking .lvx{color:var(--mute);font-style:italic}
+.lvl.k-note .lvx{color:var(--mute)}
+.lvl.k-warn .lvk,.lvl.k-warn .lvx{color:var(--brass)}
+.lvnone{padding:28px 16px;text-align:center}
+@media (max-width:640px){.lvl{grid-template-columns:48px minmax(0,1fr);gap:8px;padding:2px 10px}.lvl .lvk{display:none}.lvtbl .who,.lvtbl .at{display:none}.lvstats>div+div{padding-left:0;border-left:0}}

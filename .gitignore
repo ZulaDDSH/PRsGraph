@@ -1,0 +1,15 @@
+.env
+oauth2-proxy.env
+secrets/*
+!secrets/.gitkeep
+__pycache__/
+*.pyc
+*.tmp
+*.out
+.coverage
+re-docs/
+f4decomp/
+dashboard-demo.html
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

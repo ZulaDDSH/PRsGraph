@@ -1,0 +1,40 @@
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" aria-hidden="true">
+  <div class="dhead">
+    <div class="dtop">
+      <h2 id="dTitle"></h2>
+      <div class="acts">
+        <button class="btn" id="dPost" type="button">Post to GitHub</button>
+        <button class="btn" id="dRun" type="button">Run again</button>
+        <button class="btn icon-btn" id="dClose" type="button" aria-label="Close review"></button>
+      </div>
+    </div>
+    <div class="dsub" id="dSub"></div>
+    <div class="tabs" id="dTabs" role="tablist" aria-label="Reviews by model" hidden></div>
+    <dl class="facts" id="dFacts"></dl>
+  </div>
+  <div class="dbody" id="dBody" tabindex="-1"></div>
+</aside>
+<aside class="drawer" id="hdrawer" role="dialog" aria-modal="true" aria-labelledby="hdTitle" aria-hidden="true">
+  <div class="dhead">
+    <div class="dtop"><h2 id="hdTitle"></h2><div class="acts"><button class="btn icon-btn" id="hdClose" type="button" aria-label="Close"></button></div></div>
+    <div class="dsub" id="hdSub"></div>
+  </div>
+  <div class="dbody" id="hdBody" tabindex="-1"></div>
+</aside>
+<aside class="drawer" id="ciDrawer" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-hidden="true">
+  <div class="dhead">
+    <div class="dtop">
+      <h2 id="ciTitle"></h2>
+      <div class="acts">
+        <button class="btn" id="ciRefresh" type="button">Refresh</button>
+        <button class="btn icon-btn" id="ciClose" type="button" aria-label="Close CI status"></button>
+      </div>
+    </div>
+    <div class="dsub" id="ciSub"></div>
+  </div>
+  <div class="dbody" id="ciBody" tabindex="-1"></div>
+</aside>
+<div class="menu" id="runMenu" role="menu" aria-label="Model and depth" hidden></div>
+<div class="menu" id="usagePop" role="dialog" aria-label="Usage" tabindex="-1" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>

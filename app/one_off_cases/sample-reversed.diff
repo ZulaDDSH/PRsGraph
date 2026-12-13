@@ -1,0 +1,13 @@
+diff --git a/src/example/SampleService.cs b/src/example/SampleService.cs
+index 2222222..1111111 100644
+--- a/src/example/SampleService.cs
++++ b/src/example/SampleService.cs
+@@ -1,6 +1,10 @@
+ public static class SampleService
+ {
++    public const string DefaultBaseKey = "001234:ExampleMod.esm";
++    public const string DefaultRefKey = "005678:ExampleMod.esm";
++    public const string FallbackMale = "HeroOne";
++    public const string FallbackFemale = "HeroTwo";
+     public static string Resolve(string? key) => key ?? string.Empty;
+ }

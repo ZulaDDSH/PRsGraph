@@ -1,0 +1,8 @@
+# For the training computer only, not the review server. Install inside a virtual environment, with a PyTorch build for your GPU.
+torch
+transformers>=4.46
+peft>=0.13
+trl>=0.20
+datasets>=3.0
+accelerate>=1.0
+bitsandbytes>=0.44  # only needed for --load-4bit
