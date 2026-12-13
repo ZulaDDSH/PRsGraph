@@ -25,13 +25,15 @@ MAX_IMPORTS = 20
 MAX_PARAMS = 8
 GOD_FILE_NET_ADD = 25
 EXTENSIONS = (".cs", ".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".cpp", ".c", ".h", ".gd")
-SKIP_SEGMENTS = {"tests", "test", "fixtures", "fixture", "mocks", "mock", "generated", "vendor", "third_party", "node_modules", "bin", "obj", "dist"}
+SKIP_SEGMENTS = {"tests", "test", "fixtures", "fixture", "mocks", "mock", "generated", "vendor", "third_party", "node_modules", "bin", "obj", "dist", "target"}
 SKIP_NAME_RE = re.compile(r"(?:Tests?|Spec)\.[^.]+$|test_[^/]*$|[^/]*\.(?:g\.cs|designer\.[^.]+|min\.[^.]+)$", re.I)
 SPAGHETTI_FINDING_RE = re.compile(r"\b(?:spaghetti|deep-nesting|giant-function|god-file|tangled-coupling)\b", re.I)
-CONTROL_RE = re.compile(r"\b(?:if|else\s+if|elif|for|foreach|while|switch|try|catch|using|lock|fixed)\b")
-BRANCH_RE = re.compile(r"\b(?:if|elif|for|foreach|while|catch|and|or)\b|&&|\|\||(?<=\s)\?(?=\s)")
-IMPORT_RE = re.compile(r"^\s*(?:using\s+[\w.]+|import\s+|from\s+[\w.]+\s+import\b|#\s*include\s*[<\"']|const\s+.*=\s*require\s*\(|require\s*\()")
-IMPORT_ANY_RE = re.compile(r"\b(?:import|using|require)\b|#include\b")
+CONTROL_RE = re.compile(r"\b(?:if|else\s+if|elif|for|foreach|while|loop|switch|match|try|catch|using|lock|fixed)\b")
+BRANCH_RE = re.compile(r"\b(?:if|elif|for|foreach|while|match|catch|and|or)\b|&&|\|\||(?<=\s)\?(?=\s)")
+RUST_ARM_RE = re.compile(r"=>")
+IMPORT_RE = re.compile(r"^\s*(?:using\s+[\w.]+|import\s+|from\s+[\w.]+\s+import\b|#\s*include\s*[<\"']|const\s+.*=\s*require\s*\(|require\s*\(|(?:pub(?:\([^)]*\))?\s+)?use\s+[\w:]+)")
+IMPORT_ANY_RE = re.compile(r"\b(?:import|using|require)\b|#include\b|^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use|mod)\s+[\w:]+")
+CFG_TEST_RE = re.compile(r"#\s*\[\s*cfg\s*\(\s*(?:test|all\s*\(\s*test\b)")
 DEF_RE = re.compile(r"^(\s*)(?:async\s+)?(?:def|func|function|fn)\s+([A-Za-z_]\w*)\s*\(([^)]*)\)")
 CONTROL_START_RE = re.compile(r"^\s*(?:if|elif|else\b|for|foreach|while|try|except|catch|with|switch|match)\b")
 
@@ -76,7 +78,7 @@ def _violation(path, line, category, explanation, replacement):
 
 def _count_params(raw):
     """Number of top-level comma-separated parameters in a parameter list body."""
-    text = str(raw or "").strip()
+    text = str(raw or "").strip().rstrip(",").strip()
     if not text:
         return 0
     depth = 0
@@ -105,9 +107,80 @@ def _lines_of(path, text):
     return out
 
 
-def _branch_count(code):
+def _branch_count(code, is_rust=False):
     """Decision-branch tokens in one bare code line."""
-    return len(BRANCH_RE.findall(code))
+    return len(BRANCH_RE.findall(code)) + (len(RUST_ARM_RE.findall(code)) if is_rust else 0)
+
+
+def _rust_signature(header):
+    """(name, param_count) for a Rust fn header, else None."""
+    text = " ".join(str(header or "").split())
+    match = re.search(r"\bfn\s+([A-Za-z_]\w*)\b", text)
+    if not match:
+        return None
+    i = match.end()
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "<":
+        depth = 0
+        while i < len(text):
+            if text[i] == "<":
+                depth += 1
+            elif text[i] == ">":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        while i < len(text) and text[i].isspace():
+            i += 1
+    if i >= len(text) or text[i] != "(":
+        return None
+    start = i + 1
+    depth = 0
+    end = -1
+    while i < len(text):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+        i += 1
+    if end == -1:
+        return None
+    return match.group(1), _count_params(text[start:end])
+
+
+def _strip_rust_cfg_test(rows):
+    """Drops inline #[cfg(test)] item blocks from Rust rows so unit tests do not trigger production rules."""
+    out = []
+    in_cfg = False
+    depth = 0
+    opened = False
+    for row in rows:
+        _number, _raw, code, bare = row
+        if not in_cfg and CFG_TEST_RE.search(code):
+            in_cfg = True
+            depth = 0
+            opened = False
+        if in_cfg:
+            for ch in bare:
+                if ch == "{":
+                    depth += 1
+                    opened = True
+                elif ch == "}":
+                    depth = max(0, depth - 1)
+                    if opened and depth == 0:
+                        in_cfg = False
+                        break
+                elif ch == ";" and not opened:
+                    in_cfg = False
+                    break
+            continue
+        out.append(row)
+    return out
 
 
 def _signature_params(header):
@@ -185,6 +258,7 @@ def _scan_brace(path, rows, only):
     stack = []
     pending = ""
     pending_line = 0
+    is_rust = str(path or "").lower().endswith(".rs")
     for number, _raw, _code, bare in rows:
         segment = bare
         while True:
@@ -216,12 +290,17 @@ def _scan_brace(path, rows, only):
                 continue
             header = (pending + " " + segment[:opens].strip()).strip()
             header_line = pending_line or number
-            is_control = bool(CONTROL_RE.search(header)) and not re.search(r"\b(?:def|func)\b", header)
-            params = None if is_control else _signature_params(header)
+            rust_sig = _rust_signature(header) if is_rust else None
+            is_control = bool(CONTROL_RE.search(header)) and not re.search(r"\b(?:def|func|fn)\b", header) and rust_sig is None
+            if rust_sig is not None:
+                func_name, params = rust_sig
+            else:
+                params = None if is_control else _signature_params(header)
+                name_match = re.search(r"([A-Za-z_]\w*)\s*\([^()]*\)\s*$", header)
+                func_name = name_match.group(1) if name_match else header[:40]
             is_func = params is not None
-            name_match = re.search(r"([A-Za-z_]\w*)\s*\([^()]*\)\s*$", header)
             frame = {"kind": "func" if is_func else "ctrl" if is_control else "other",
-                     "line": header_line, "name": name_match.group(1) if name_match else header[:40],
+                     "line": header_line, "name": func_name,
                      "branches": 0, "nested_reported": False, "params": params if params is not None else 0}
             stack.append(frame)
             if is_func and frame["params"] >= MAX_PARAMS:
@@ -242,20 +321,22 @@ def _scan_brace(path, rows, only):
             pending_line = 0
             segment = segment[opens + 1:]
         if stack:
-            gained = _branch_count(bare)
+            gained = _branch_count(bare, is_rust=is_rust)
             if gained:
                 for frame in stack:
                     if frame["kind"] == "func":
                         frame["branches"] += gained
         if ";" in bare:
             if pending and not any(f["kind"] == "func" for f in stack[-1:]):
-                params = _signature_params(pending)
+                rust_sig = _rust_signature(pending) if is_rust else None
+                params = rust_sig[1] if rust_sig is not None else _signature_params(pending)
                 if params is not None and params >= MAX_PARAMS and re.search(r"\b(?:static|void|func|fn|[A-Z]\w*)\b", pending):
                     line_no = pending_line or number
                     if only is None or line_no in only or any(line_no <= n <= number for n in only):
                         name_match = re.search(r"([A-Za-z_]\w*)\s*\(", pending)
+                        decl_name = rust_sig[0] if rust_sig is not None else (name_match.group(1) if name_match else "declaration")
                         out.append(_violation(path, line_no, "tangled-coupling",
-                                               f"function {name_match.group(1) if name_match else 'declaration'} takes {params} parameters, coupling it to many callers and values at once",
+                                               f"function {decl_name} takes {params} parameters, coupling it to many callers and values at once",
                                                "introduce a small parameter object or split the function so each part takes only the values it uses"))
             pending = ""
             pending_line = 0
@@ -290,6 +371,8 @@ def scan_file(path, text, only_lines=None, is_new=True, net_added=0):
     cleaned = _clean(UNSAFE_PATH.sub("_", str(path or ""))[:400])
     only = set(int(n) for n in only_lines) if only_lines is not None else None
     rows = _lines_of(cleaned, text)
+    if cleaned.lower().endswith(".rs"):
+        rows = _strip_rust_cfg_test(rows)
     out = _scan_indent(cleaned, rows, only) if _is_indent(cleaned) else _scan_brace(cleaned, rows, only)
     out += _god_file(cleaned, rows, only, bool(is_new), int(net_added or 0))
     out.sort(key=lambda v: (v["path"], v["line"], v["category"]))
@@ -310,10 +393,10 @@ def _references(path, text):
         stripped = code.strip()
         if not (IMPORT_RE.match(stripped) or IMPORT_ANY_RE.search(stripped)):
             continue
-        for token in re.findall(r"[A-Za-z_][\w.-]*", stripped):
-            for piece in token.replace("\\", "/").split("/"):
+        for token in re.findall(r"[A-Za-z_][\w.:-]*", stripped):
+            for piece in re.split(r"[/\\]|::", token):
                 stem = piece.rsplit(".", 1)[0] if "." in piece else piece
-                if stem and stem.lower() not in ("import", "from", "using", "require", "include"):
+                if stem and stem.lower() not in ("import", "from", "using", "require", "include", "use", "pub", "crate", "super", "self", "mod", "as", "in"):
                     found.setdefault(re.sub(r"[^a-z0-9]", "", stem.lower()), number)
     return found
 

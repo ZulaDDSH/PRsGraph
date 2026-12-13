@@ -666,7 +666,11 @@ def _god_file_still_over_limit(work, rel_path):
             return True
         if not target.is_file():
             return False
-        lines = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
+        text = target.read_text(encoding="utf-8", errors="replace")
+        if str(rel_path).lower().endswith(".rs"):
+            lines = len(spaghetti_guard._strip_rust_cfg_test(spaghetti_guard._lines_of(rel_path, text)))
+        else:
+            lines = len(text.splitlines())
         return lines > spaghetti_guard.MAX_FILE_LINES
     except OSError:
         return True

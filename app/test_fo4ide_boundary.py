@@ -92,6 +92,59 @@ class Fo4IdeBoundaryTests(unittest.TestCase):
         cats = {v["category"] for v in saved["findings"]}
         self.assertEqual(cats, {"direct-fo4-binary-io", "hardcoded-bethesda-list", "fo4-bitflags-in-web"})
 
+    def test_flags_tauri_rust_shell_violations_and_ignores_target(self):
+        diff = (
+            "diff --git a/PluginEditTool/src-tauri/src/loader.rs b/PluginEditTool/src-tauri/src/loader.rs\n"
+            "--- a/PluginEditTool/src-tauri/src/loader.rs\n"
+            "+++ b/PluginEditTool/src-tauri/src/loader.rs\n"
+            "@@ -1,1 +1,5 @@\n"
+            "+pub fn read_hdr(buf: [u8; 4]) -> u32 {\n"
+            "+    let _f = std::fs::File::open(\"Fallout4.esm\");\n"
+            "+    u32::from_le_bytes(buf)\n"
+            "+}\n"
+            "diff --git a/PluginEditTool/src-tauri/target/debug/gen.rs b/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "--- a/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "+++ b/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "@@ -1,1 +1,2 @@\n"
+            "+let _f = std::fs::File::open(\"Fallout4.esm\");\n"
+        )
+        with mock.patch.dict(os.environ, {"FO4IDE_BOUNDARY_REPOS": "example-org/example-tools"}, clear=False):
+            rep = fo4ide_boundary_guard.analyze_pr("example-org/example-tools", diff)
+        cats = {v["category"] for v in rep["violations"]}
+        self.assertEqual(cats, {"raw-subrecord-bytes", "direct-fo4-binary-io", "hardcoded-bethesda-list"})
+        self.assertFalse(any("target/" in v["path"] for v in rep["violations"]))
+
+    def test_allows_host_plumbing_binary_io_and_flags_radicle_host_leaks(self):
+        diff = (
+            "diff --git a/PluginEditTool/native/src/SettingsOpenCode.cpp b/PluginEditTool/native/src/SettingsOpenCode.cpp\n"
+            "--- a/PluginEditTool/native/src/SettingsOpenCode.cpp\n"
+            "+++ b/PluginEditTool/native/src/SettingsOpenCode.cpp\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+std::ifstream cfg(\"settings.json\", std::ios::binary);\n"
+            "diff --git a/PluginEditTool/native/src/AssistantService.cpp b/PluginEditTool/native/src/AssistantService.cpp\n"
+            "--- a/PluginEditTool/native/src/AssistantService.cpp\n"
+            "+++ b/PluginEditTool/native/src/AssistantService.cpp\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+std::ifstream bad(\"Fallout4.esm\", std::ios::binary);\n"
+            "diff --git a/Radicle/src/plugin/BadHostLeak.cpp b/Radicle/src/plugin/BadHostLeak.cpp\n"
+            "--- a/Radicle/src/plugin/BadHostLeak.cpp\n"
+            "+++ b/Radicle/src/plugin/BadHostLeak.cpp\n"
+            "@@ -1,1 +1,4 @@\n"
+            "+ICoreWebView2* view = nullptr;\n"
+            "+const char* cfg = \"settings.json\";\n"
+            "diff --git a/Radicle/src/lib.rs b/Radicle/src/lib.rs\n"
+            "--- a/Radicle/src/lib.rs\n"
+            "+++ b/Radicle/src/lib.rs\n"
+            "@@ -1,1 +1,3 @@\n"
+            "+use tauri::Manager;\n"
+        )
+        with mock.patch.dict(os.environ, {"FO4IDE_BOUNDARY_REPOS": "example-org/example-tools"}, clear=False):
+            rep = fo4ide_boundary_guard.analyze_pr("example-org/example-tools", diff)
+        self.assertFalse(any("SettingsOpenCode.cpp" in v["path"] for v in rep["violations"]), rep["violations"])
+        self.assertTrue(any("AssistantService.cpp" in v["path"] and v["category"] == "direct-fo4-binary-io" for v in rep["violations"]))
+        rad_leaks = [v for v in rep["violations"] if v["category"] == "radicle-host-leak"]
+        self.assertEqual(len(rad_leaks), 3, rep["violations"])
+
 
 if __name__ == "__main__":
     unittest.main()

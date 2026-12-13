@@ -16,7 +16,7 @@ MAX_HITS = 30
 MAX_LINE = 2000
 
 CODE_RE = re.compile(r"\.(?:c|cc|cpp|cxx|h|hh|hpp|inl|cs|java|kt|py|pyw|js|jsx|mjs|cjs|ts|tsx|rs|go|lua|gd|psc|swift|rb|php|hlsl|glsl|fx|sh|ps1)$", re.I)
-SKIP_RE = re.compile(r"(?:^|/)(?:tests?|__tests__|testdata|test_data|fixtures?|mocks?|vendor|third_party|extern|external|node_modules|dist|generated)/"
+SKIP_RE = re.compile(r"(?:^|/)(?:tests?|__tests__|testdata|test_data|fixtures?|mocks?|vendor|third_party|extern|external|node_modules|dist|generated|target)/"
                      r"|(?:^|/)[^/]*\.tests?/|(?:^|/)(?:test_|conftest\.)[^/]*$|[._](?:test|tests|spec)\.\w+$|\.(?:config|generated|designer|min|g)\.\w+$", re.I)
 SKIP_NAME_RE = re.compile(r"(?:Tests?|Spec)\.\w+$")
 NEW_NAME_RE = re.compile(r"(?m)^(?:--- /dev/null|rename to |new file mode )")
@@ -27,8 +27,12 @@ CS_STRING = (rf"(?:(?<=\$@)|(?<=@\$))\"(?:[^\"{{]|\"\"|\{{\{{|{HOLE})*\"|(?<=@)\
              rf"|(?<=\$)\"(?:[^\"\\{{]|\\.|\{{\{{|{HOLE})*\"")
 HOLE_RE = re.compile(HOLE)
 QUOTED_RE = re.compile(r"\"((?:[^\"\\]|\\.)*)\"")
+RUST_CHAR = r"'(?:[^'\\]|\\(?:.|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}))'"
+RUST_RAW = r"b?r(?P<rh>#*)\".*?\"(?P=rh)"
+RUST_STRING = rf'{RUST_RAW}|b?"(?:[^"\\]|\\.)*"|{RUST_CHAR}'
 C_STYLE = re.compile(rf"({STRING})|(//.*|/\*.*?(?:\*/|$))")
 CS_STYLE = re.compile(rf"({CS_STRING}|{STRING})|(//.*|/\*.*?(?:\*/|$))")
+RUST_STYLE = re.compile(rf"({RUST_STRING})|(//.*|/\*.*?(?:\*/|$))")
 HASH_STYLE = re.compile(rf"({STRING})|(#.*)")
 DASH_STYLE = re.compile(rf"({STRING})|(--.*)")
 HASH_FILES = (".py", ".pyw", ".sh", ".ps1", ".rb", ".gd")
@@ -85,8 +89,8 @@ def product(path, skip=()):
 def split_line(line, path):
     """(the line without comments, the contents of its string literals, the line without comments and strings)."""
     low = path.lower()
-    style = HASH_STYLE if low.endswith(HASH_FILES) else DASH_STYLE if low.endswith(".lua") else CS_STYLE if low.endswith(".cs") else C_STYLE
-    if style in (C_STYLE, CS_STYLE) and BLOCK_COMMENT_LINE.match(line) and not (low.endswith(POINTER_FILES) and POINTER_WRITE.match(line)):
+    style = HASH_STYLE if low.endswith(HASH_FILES) else DASH_STYLE if low.endswith(".lua") else CS_STYLE if low.endswith(".cs") else RUST_STYLE if low.endswith(".rs") else C_STYLE
+    if style in (C_STYLE, CS_STYLE, RUST_STYLE) and BLOCK_COMMENT_LINE.match(line) and not (low.endswith(POINTER_FILES) and POINTER_WRITE.match(line)):
         if line.lstrip().startswith("//") or "*/" not in line:
             return "", [], ""
         line = line.split("*/", 1)[1]

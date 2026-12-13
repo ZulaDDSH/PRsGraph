@@ -414,5 +414,73 @@ class AuditRoutes(AuditCase):
             self.assertTrue(reviewer._god_file_still_over_limit(root / "deleted_checkout", "src/Host.cs"))
 
 
+class RustAndTauri(unittest.TestCase):
+    """Rust and Tauri support across Spaghetti Guard and line splitting."""
+
+    def test_rust_deep_nesting_with_match_and_loop(self):
+        body = [
+            "pub async fn handle<'a>(state: State<'a, App>, x: Option<i32>) -> Result<(), String> {",
+            "    loop {",
+            "        if let Some(v) = x {",
+            "            match v {",
+            "                1 => {",
+            "                    for i in 0..10 {",
+            "                        if i > 3 {",
+            "                            while i > 0 {",
+            "                                break;",
+            "                            }",
+            "                        }",
+            "                    }",
+            "                }",
+            "                _ => {}",
+            "            }",
+            "        }",
+            "    }",
+            "}",
+        ]
+        rep = guard.analyze_pr(REPO, make_diff("src-tauri/src/cmd.rs", *body))
+        self.assertTrue(any(v["category"] == "deep-nesting" for v in rep["violations"]), rep["violations"])
+
+    def test_rust_giant_function_with_return_type_and_match_arms(self):
+        body = ["#[tauri::command]", "pub async fn dispatch<'a, T: Send>(state: State<'a, T>, code: u32) -> Result<String, String> where T: Sync {", "    match code {"]
+        body += [f"        {i} => Ok(\"v{i}\".into())," for i in range(guard.MAX_BRANCHES + 2)]
+        body += ["        _ => Err(\"bad\".into()),", "    }", "}"]
+        rep = guard.analyze_pr(REPO, make_diff("src-tauri/src/dispatch.rs", *body))
+        hits = [v for v in rep["violations"] if v["category"] == "giant-function"]
+        self.assertEqual(len(hits), 1, rep["violations"])
+        self.assertIn("dispatch", hits[0]["explanation"])
+
+    def test_rust_tangled_params_with_lifetimes_and_trailing_comma(self):
+        params = ", ".join(f"p{i}: &'a str" for i in range(guard.MAX_PARAMS)) + ","
+        body = ["#[tauri::command]", f"pub async fn save_record<'a>({params}) -> Result<(), String> {{", "    Ok(())", "}"]
+        rep = guard.analyze_pr(REPO, make_diff("src-tauri/src/save.rs", *body))
+        hits = [v for v in rep["violations"] if v["category"] == "tangled-coupling"]
+        self.assertEqual(len(hits), 1, rep["violations"])
+        self.assertIn("save_record", hits[0]["explanation"])
+
+    def test_rust_god_file_use_imports_and_mutual_cycle(self):
+        uses = "\n".join(f"use crate::mod{i}::Thing{i};" for i in range(guard.MAX_IMPORTS + 2)) + "\n"
+        hits = guard.scan_file("src-tauri/src/hub.rs", uses)
+        self.assertEqual([h["category"] for h in hits], ["god-file"])
+        diff = (
+            make_diff("src-tauri/src/alpha.rs", "use crate::beta::Beta;", "pub struct Alpha;")
+            + make_diff("src-tauri/src/beta.rs", "use crate::alpha::Alpha;", "pub struct Beta;")
+        )
+        rep = guard.analyze_pr(REPO, diff)
+        self.assertTrue(any(v["category"] == "tangled-coupling" and "cycle" in v["explanation"] for v in rep["violations"]), rep["violations"])
+
+    def test_rust_cfg_test_and_target_ignored(self):
+        self.assertFalse(guard.product("src-tauri/target/debug/build/out.rs"))
+        body = ["pub fn ok() -> i32 { 1 }", "#[cfg(test)]", "mod tests {"] + [f"    fn t{i}() {{}}" for i in range(guard.MAX_FILE_LINES + 50)] + ["}"]
+        hits = guard.scan_file("src-tauri/src/clean.rs", "\n".join(body) + "\n")
+        self.assertEqual(hits, [])
+
+    def test_rust_lifetimes_not_stripped_as_strings(self):
+        import one_off_scan
+        code, strings, bare = one_off_scan.split_line("pub fn f<'a>(a: &'a str, b: &'a str) -> &'a str { let c = 'x'; a }", "src-tauri/src/lib.rs")
+        self.assertIn("pub fn f<'a>(a: &'a str, b: &'a str) -> &'a str {", bare)
+        self.assertEqual(strings, ["x"])
+
+
 if __name__ == "__main__":
     unittest.main()
