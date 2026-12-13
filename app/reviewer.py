@@ -659,6 +659,8 @@ def _god_file_still_over_limit(work, rel_path):
         return True
     try:
         root = Path(work).resolve()
+        if not root.is_dir():
+            return True
         target = (root / str(rel_path).lstrip("/")).resolve()
         if target != root and root not in target.parents:
             return True
@@ -670,7 +672,26 @@ def _god_file_still_over_limit(work, rel_path):
         return True
 
 
-def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None):
+def _snapshot_god_file_over(work, repo, number, model):
+    if not work:
+        return {}
+    out = {}
+    try:
+        store = findings.load(repo, number, model)
+    except Exception:
+        return out
+    for f in store.get("findings") or ():
+        if not isinstance(f, dict) or f.get("status") not in ("open", "partial"):
+            continue
+        title = str(f.get("title") or "")
+        if title.startswith("Spaghetti Guard (god-file):"):
+            path = f.get("path")
+            if path and path not in out:
+                out[path] = _god_file_still_over_limit(work, path)
+    return out
+
+
+def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None, god_file_over=None):
     now = int(time.time())
     changed = False
     for prefix, report, cap in guard_reports:
@@ -690,8 +711,13 @@ def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None):
             cat = title[len(head_prefix):title.index("):")]
             if (f.get("path"), cat) in active:
                 continue
-            if prefix == "Spaghetti Guard" and cat == "god-file" and _god_file_still_over_limit(work, f.get("path")):
-                continue
+            if prefix == "Spaghetti Guard" and cat == "god-file":
+                path = f.get("path")
+                if god_file_over is not None:
+                    if god_file_over.get(path, True):
+                        continue
+                elif _god_file_still_over_limit(work, path):
+                    continue
             reason = f"Cleared by {prefix} on {sha[:7]}"
             f["status"] = "resolved"
             f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
@@ -1271,6 +1297,7 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
             if strict and check:
                 grade = dict(grade, held=check["held"], failed=check["failed"], check_note=check["summary"])
         grade = grade or check
+        god_file_over = _snapshot_god_file_over(work, repo, number, model) if sp_report and sp_report.get("applies") else {}
     finally:
         if work is not None:
             PR.isolation.remove_tree(work)
@@ -1360,7 +1387,7 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 ("Doorway Guard", dw_report, doorway_guard.MAX_VIOLATIONS),
                 ("FO4IDE Boundary", fb_report, fo4ide_boundary_guard.MAX_VIOLATIONS),
                 ("Repo Hygiene", hy_report, hygiene_guard.MAX_VIOLATIONS),
-            ), work=work)
+            ), god_file_over=god_file_over)
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
                 findings.save(repo, number, model, store)

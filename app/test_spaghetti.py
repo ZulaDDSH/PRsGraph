@@ -401,6 +401,18 @@ class AuditRoutes(AuditCase):
             self.assertFalse(reviewer._auto_resolve_cleared_guards(store2, "1234567890abcdef", (("Spaghetti Guard", capped, 40),), work=root))
             self.assertEqual(store2["findings"][0]["status"], "open")
 
+            snap = {"src/Host.cs": False, "src/StillBig.cs": True}
+            store3 = {
+                "findings": [
+                    {"id": "F1", "path": "src/Host.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                    {"id": "F2", "path": "src/StillBig.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                ]
+            }
+            self.assertTrue(reviewer._auto_resolve_cleared_guards(store3, "1234567890abcdef", (("Spaghetti Guard", sp_report, 40),), work=None, god_file_over=snap))
+            self.assertEqual(store3["findings"][0]["status"], "resolved")
+            self.assertEqual(store3["findings"][1]["status"], "open")
+            self.assertTrue(reviewer._god_file_still_over_limit(root / "deleted_checkout", "src/Host.cs"))
+
 
 if __name__ == "__main__":
     unittest.main()
