@@ -16,8 +16,8 @@ MAX_FILE_BYTES = 1_000_000
 MAX_VIOLATIONS = 500
 BUSY = "Another FO4IDE boundary audit is running. Try again when it finishes."
 STOPPED = "The FO4IDE boundary audit stopped before it finished. Run it again."
-NOTHING_FOUND = "No FO4IDE frontend files (PluginEditTool/native or PluginEditTool/web/src) were found there, so nothing was checked."
-SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|node_modules|dist|build|thirdparty|bin|obj)/", re.I)
+NOTHING_FOUND = "No FO4IDE frontend files (PluginEditTool/native, src-tauri/src, or PluginEditTool/web/src) were found there, so nothing was checked."
+SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|node_modules|dist|build|thirdparty|bin|obj|target)/", re.I)
 LOCK = threading.Lock()
 RUNNING = set()
 

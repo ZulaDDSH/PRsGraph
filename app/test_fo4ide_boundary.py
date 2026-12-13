@@ -92,6 +92,28 @@ class Fo4IdeBoundaryTests(unittest.TestCase):
         cats = {v["category"] for v in saved["findings"]}
         self.assertEqual(cats, {"direct-fo4-binary-io", "hardcoded-bethesda-list", "fo4-bitflags-in-web"})
 
+    def test_flags_tauri_rust_shell_violations_and_ignores_target(self):
+        diff = (
+            "diff --git a/PluginEditTool/src-tauri/src/loader.rs b/PluginEditTool/src-tauri/src/loader.rs\n"
+            "--- a/PluginEditTool/src-tauri/src/loader.rs\n"
+            "+++ b/PluginEditTool/src-tauri/src/loader.rs\n"
+            "@@ -1,1 +1,5 @@\n"
+            "+pub fn read_hdr(buf: [u8; 4]) -> u32 {\n"
+            "+    let _f = std::fs::File::open(\"Fallout4.esm\");\n"
+            "+    u32::from_le_bytes(buf)\n"
+            "+}\n"
+            "diff --git a/PluginEditTool/src-tauri/target/debug/gen.rs b/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "--- a/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "+++ b/PluginEditTool/src-tauri/target/debug/gen.rs\n"
+            "@@ -1,1 +1,2 @@\n"
+            "+let _f = std::fs::File::open(\"Fallout4.esm\");\n"
+        )
+        with mock.patch.dict(os.environ, {"FO4IDE_BOUNDARY_REPOS": "example-org/example-tools"}, clear=False):
+            rep = fo4ide_boundary_guard.analyze_pr("example-org/example-tools", diff)
+        cats = {v["category"] for v in rep["violations"]}
+        self.assertEqual(cats, {"raw-subrecord-bytes", "direct-fo4-binary-io", "hardcoded-bethesda-list"})
+        self.assertFalse(any("target/" in v["path"] for v in rep["violations"]))
+
 
 if __name__ == "__main__":
     unittest.main()

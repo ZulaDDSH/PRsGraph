@@ -26,16 +26,23 @@ CATEGORIES = (
 
 UNSAFE_PATH = re.compile(r"[\r\n\t\x00-\x1f]")
 CTRL = re.compile(r"[\r\n\t\x00-\x1f]+")
-TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|fixtures|screenshots)/|\.(?:test|spec)\.[jt]sx?$|Tests?\.(?:cpp|hpp|h)$", re.I)
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|fixtures|screenshots|target)/|\.(?:test|spec)\.[jt]sx?$|Tests?\.(?:cpp|hpp|h)$|_tests?\.rs$", re.I)
 COMMENT_ONLY = re.compile(r"^\s*(//|/\*|\*)")
 
 NATIVE_SCOPE = re.compile(r"^PluginEditTool/native/(?:apps/fo4ide|include/fo4ide|src)/.*\.(?:cpp|hpp|h)$", re.I)
+TAURI_RUST_SCOPE = re.compile(r"^(?:PluginEditTool/)?src-tauri/src/.*\.rs$", re.I)
 WEB_SCOPE = re.compile(r"^PluginEditTool/web/src/.*\.(?:ts|tsx)$", re.I)
 
 RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push_back|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
+RUST_RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push|from_le_bytes|to_le_bytes|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
 DIRECT_BIN_IO_RE = re.compile(
     r"\bstd::(?:i|o)?fstream\b[^\n]*\bbinary\b|\bbinary\b[^\n]*\bstd::(?:i|o)?fstream\b"
     r"|\b(?:std::(?:i|o)?fstream|fopen)\b[^\n]*\.(?:esm|esp|esl|ba2|nif|dds|bgsm|bgem|hkx|pex|fuz|lip|tri)\b",
+    re.I,
+)
+RUST_DIRECT_BIN_IO_RE = re.compile(
+    r"\b(?:File::open|File::create|OpenOptions|fs::read|fs::write|BufReader|BufWriter)\b[^\n]*\.(?:esm|esp|esl|ba2|nif|dds|bgsm|bgem|hkx|pex|fuz|lip|tri)\b"
+    r"|\bmemmap2::Mmap\b",
     re.I,
 )
 BETHESDA_LIST_RE = re.compile(
@@ -126,7 +133,7 @@ def product(path, skip=()):
         return False
     if _match_any(p, skip):
         return False
-    return bool(NATIVE_SCOPE.search(p) or WEB_SCOPE.search(p))
+    return bool(NATIVE_SCOPE.search(p) or TAURI_RUST_SCOPE.search(p) or WEB_SCOPE.search(p))
 
 
 def _hit(path, line_no, category, explanation, replacement):
@@ -139,6 +146,7 @@ def scan_lines(path, numbered_lines, config=None):
     if not product(cleaned, skip=skip):
         return []
     is_native = bool(NATIVE_SCOPE.search(cleaned))
+    is_tauri_rust = bool(TAURI_RUST_SCOPE.search(cleaned))
     is_web = bool(WEB_SCOPE.search(cleaned))
     out = []
     seen = set()
@@ -165,6 +173,25 @@ def scan_lines(path, numbered_lines, config=None):
                     "hardcoded-bethesda-list",
                     "Hardcodes official Bethesda/DLC plugin or archive names inside FO4IDE",
                     "Query Radicle's official-plugin/archive policy helper instead of duplicating master lists in FO4IDE",
+                ))
+        if is_tauri_rust:
+            if RUST_RAW_SUBRECORD_RE.search(line):
+                candidates.append((
+                    "raw-subrecord-bytes",
+                    "Manipulates raw Fallout 4 subrecord bytes directly inside Tauri Rust shell",
+                    "Move the subrecord/binary logic into Radicle and call a typed Radicle API from src-tauri",
+                ))
+            if RUST_DIRECT_BIN_IO_RE.search(line):
+                candidates.append((
+                    "direct-fo4-binary-io",
+                    "Performs direct Fallout 4 binary file I/O inside Tauri Rust shell instead of Radicle",
+                    "Route Fallout 4 plugin and asset file I/O through Radicle instead of reading game files in src-tauri",
+                ))
+            if BETHESDA_LIST_RE.search(line):
+                candidates.append((
+                    "hardcoded-bethesda-list",
+                    "Hardcodes official Bethesda/DLC plugin or archive names inside Tauri Rust shell",
+                    "Query Radicle's official-plugin/archive policy helper instead of duplicating master lists in src-tauri",
                 ))
         if is_web:
             if WEB_BITFLAGS_RE.search(line) or WEB_BINARY_RE.search(line):

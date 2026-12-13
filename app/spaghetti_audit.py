@@ -17,7 +17,7 @@ MAX_VIOLATIONS = 500
 BUSY = "Another spaghetti audit is running. Try again when it finishes."
 STOPPED = "The spaghetti audit stopped before it finished. Run it again."
 NOTHING_FOUND = "No product files were found there, so nothing was checked."
-SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|thirdparty|third_party|vendor|node_modules|bin|obj|dist|generated)/", re.I)
+SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|thirdparty|third_party|vendor|node_modules|bin|obj|dist|generated|target)/", re.I)
 LOCK = threading.Lock()
 RUNNING = set()
 

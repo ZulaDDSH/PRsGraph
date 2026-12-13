@@ -28,7 +28,7 @@ BUSY = "Another one-off audit is running. Try again when it finishes."
 STOPPED = "The audit stopped before it finished. Run it again."
 NOTHING_FOUND = "No code with text values or IDs was found there, so nothing was checked."
 WINDOW_WIDTH = 300
-SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|thirdparty|bin|obj)/", re.I)
+SKIP_FOLDERS = re.compile(r"(^|/)(\.[^/]*|thirdparty|bin|obj|target)/", re.I)
 HEX = re.compile(r"(?<![0-9A-Za-z_])0[xX][0-9A-Fa-f]{5,8}(?=(?:[uUlL]{0,3}|_?[ui](?:8|16|32|64|128|size))(?![0-9A-Za-z_]))")
 SINGLE_QUOTED = (".cjs", ".gd", ".js", ".jsx", ".lua", ".mjs", ".php", ".ps1", ".py", ".pyw", ".rb", ".sh", ".ts", ".tsx")
 KEEP = r'"(?:[^"\\]|\\.)*"|//.*|/\*.*?(?:\*/|$)' r"|(?<![0-9A-Za-z_])'[A-Za-z0-9_](?:[A-Za-z0-9_ ]*[A-Za-z0-9_])?'"
