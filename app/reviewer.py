@@ -41,6 +41,7 @@ import radicle_guard
 import api_boundary_guard
 import doorway_guard
 import fo4ide_boundary_guard
+import feature_complete_guard
 import hygiene_guard
 import spaghetti_guard
 import regression
@@ -1077,6 +1078,16 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
             hy_report = hygiene_guard.analyze_pr(repo, diff)
     except Exception as exc:
         errorlog.warn("review", "Repo hygiene guard analysis failed", exc, repo=repo, number=number)
+    fc_report = None
+    try:
+        if feature_complete_guard.applies(repo):
+            fc_report = feature_complete_guard.analyze_pr(repo, diff, work=work)
+            fc_block = feature_complete_guard.prompt_block(repo, fc_report)
+            if fc_block:
+                tail += fc_block
+                sizes["feature_complete_guard"] = len(fc_block)
+    except Exception as exc:
+        errorlog.warn("review", "Feature-complete guard analysis failed", exc, repo=repo, number=number)
     progress.detail("read-only copy of the PR head ready" if work is not None else "skipped, external fork pull request is reviewed from the diff only" if untrusted_fork else "skipped, this pull request is large so the review works from the diff alone" if big else "not available, the review works from the diff alone")
     if untrusted_fork:
         context_notes.append("External fork pull request: reviewed from the diff only without checking out untrusted code on the server.")
@@ -1382,6 +1393,11 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 if hy_hits:
                     combined["new"] = combined["new"] + [hygiene_guard.finding(h) for h in hy_hits]
                     text += "\n\n" + hygiene_guard.section(hy_hits, PR.sanitize_comment)
+            if fc_report and fc_report.get("violations"):
+                fc_hits = feature_complete_guard.uncovered(fc_report["violations"], combined["new"], combined["previous"], store["findings"])
+                if fc_hits:
+                    combined["new"] = combined["new"] + [feature_complete_guard.finding(h) for h in fc_hits]
+                    text += "\n\n" + feature_complete_guard.section(fc_hits, PR.sanitize_comment)
             store, added = findings.apply(store, combined, sha, min_severity, replies=replies, began=started, evidence=evidence, assignments=assignments,
                                           terms=one_off_words)
             _auto_resolve_cleared_guards(store, sha, (
@@ -1391,6 +1407,7 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 ("Doorway Guard", dw_report, doorway_guard.MAX_VIOLATIONS),
                 ("FO4IDE Boundary", fb_report, fo4ide_boundary_guard.MAX_VIOLATIONS),
                 ("Repo Hygiene", hy_report, hygiene_guard.MAX_VIOLATIONS),
+                ("Feature Complete", fc_report, feature_complete_guard.MAX_VIOLATIONS),
             ), god_file_over=god_file_over)
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
@@ -1496,6 +1513,13 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 hygiene_guard.publish(repo, number, sha, hy_report)
         except Exception as exc:
             errorlog.warn("review", "Saving or publishing Repo Hygiene guard check failed", exc, repo=repo, number=number)
+    if fc_report and fc_report.get("applies") and not stale:
+        try:
+            feature_complete_guard.save(repo, number, sha, fc_report)
+            if not post_merge and not (latest_meta or meta).get("draft"):
+                feature_complete_guard.publish(repo, number, sha, fc_report, open_findings=store.get("findings") or ())
+        except Exception as exc:
+            errorlog.warn("review", "Saving or publishing Feature-Complete guard check failed", exc, repo=repo, number=number)
     if not stale and not post_merge:
         anchored_sugg = [s for s in suggestions.anchor(found[:suggestions.MAX_ITEMS], diff) if s.get("anchored") is True]
         if anchored_sugg:
