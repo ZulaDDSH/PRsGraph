@@ -372,6 +372,23 @@ class AuditRoutes(AuditCase):
         self.assertEqual(out["report"], {"status": "done"})
         self.assertTrue(issubclass(Env, unittest.TestCase))
 
+    def test_auto_resolve_cleared_spaghetti_guard_findings(self):
+        import reviewer
+        store = {
+            "findings": [
+                {"id": "F1", "path": "src/Host.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                {"id": "F2", "path": "src/Other.cs", "line": 40, "status": "open", "title": "Spaghetti Guard (deep-nesting): depth 6", "history": []},
+                {"id": "F3", "path": "src/Host.cs", "line": 12, "status": "open", "title": "Null check missing", "history": []},
+            ]
+        }
+        sp_report = {"applies": True, "violations": [{"path": "src/Other.cs", "line": 42, "category": "deep-nesting"}]}
+        changed = reviewer._auto_resolve_cleared_guards(store, "1234567890abcdef", (("Spaghetti Guard", sp_report),))
+        self.assertTrue(changed)
+        self.assertEqual(store["findings"][0]["status"], "resolved")
+        self.assertEqual(store["findings"][0]["fixed"]["by"], "guard")
+        self.assertEqual(store["findings"][1]["status"], "open")
+        self.assertEqual(store["findings"][2]["status"], "open")
+
 
 if __name__ == "__main__":
     unittest.main()

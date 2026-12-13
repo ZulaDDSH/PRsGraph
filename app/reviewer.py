@@ -653,6 +653,30 @@ def current_head(meta, sha, moved=None):
     return head
 
 
+def _auto_resolve_cleared_guards(store, sha, guard_reports):
+    now = int(time.time())
+    changed = False
+    for prefix, report in guard_reports:
+        if not report or not report.get("applies"):
+            continue
+        active = {(v.get("path"), v.get("category")) for v in (report.get("violations") or ()) if isinstance(v, dict)}
+        head_prefix = f"{prefix} ("
+        for f in store.get("findings") or ():
+            if not isinstance(f, dict) or f.get("status") not in ("open", "partial"):
+                continue
+            title = str(f.get("title") or "")
+            if not title.startswith(head_prefix) or "):" not in title:
+                continue
+            cat = title[len(head_prefix):title.index("):")]
+            if (f.get("path"), cat) not in active:
+                reason = f"Cleared by {prefix} on {sha[:7]}"
+                f["status"] = "resolved"
+                f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
+                f.setdefault("history", []).append({"sha": sha, "status": "resolved", "note": reason, "at": now})
+                changed = True
+    return changed
+
+
 def run_job(repo, number, sha, model, effort, moved=None):
     """Review the pull request and store the result. Returns the commit that was reviewed (see current_head)."""
     PR.usage_begin()
@@ -1306,6 +1330,14 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                     text += "\n\n" + hygiene_guard.section(hy_hits, PR.sanitize_comment)
             store, added = findings.apply(store, combined, sha, min_severity, replies=replies, began=started, evidence=evidence, assignments=assignments,
                                           terms=one_off_words)
+            _auto_resolve_cleared_guards(store, sha, (
+                ("Radicle Data Guard", rg_report),
+                ("API Boundary Guard", ab_report),
+                ("Spaghetti Guard", sp_report),
+                ("Doorway Guard", dw_report),
+                ("FO4IDE Boundary", fb_report),
+                ("Repo Hygiene", hy_report),
+            ))
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
                 findings.save(repo, number, model, store)
