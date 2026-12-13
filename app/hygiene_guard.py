@@ -19,7 +19,7 @@ def _target_by_category():
 
 
 TARGET_BY_CATEGORY = {"notes-outside-example-notes": "example-org/notes", "probes-outside-example-probes": "example-org/probes"}
-CATEGORIES = ("notes-outside-example-notes", "probes-outside-example-probes")
+CATEGORIES = ("notes-outside-example-notes", "probes-outside-example-probes", "loose-root-file")
 MAX_VIOLATIONS = 40
 PUBLISHED = {}
 _MOVE_LOCK = threading.Lock()
@@ -28,9 +28,19 @@ UNSAFE_PATH = re.compile(r"[\r\n\t\x00-\x1f]")
 CTRL = re.compile(r"[\r\n\t\x00-\x1f]+")
 
 STANDARD_ROOT_DOCS = {
-    "readme.md", "changelog.md", "contributing.md", "license", "license.md", "license.txt",
+    "readme.md", "changelog.md", "contributing.md", "license", "license.md", "license.txt", "legal.md",
     "security.md", "code_of_conduct.md", "claude.md", "agents.md", "director.md", "architecture.md",
+    "authors.md", "notice", "notice.txt",
 }
+STANDARD_ROOT_CONFIGS = {
+    "directory.build.props", "directory.build.targets", "directory.packages.props", "global.json",
+    "nuget.config", "bannedsymbols.txt", "cargo.toml", "cargo.lock", "rust-toolchain", "rust-toolchain.toml",
+    "rustfmt.toml", "clippy.toml", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
+    "tsconfig.json", "cmakelists.txt", "cmakepresets.json", "makefile", "meson.build", "sconstruct",
+    "dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
+    "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "go.mod", "go.sum", "project.godot",
+}
+STANDARD_ROOT_EXTS = (".sln", ".slnx")
 ALLOW_NOTE_PREFIXES = (".github/", ".pr-review/", "thirdparty/", "vendor/")
 NOTE_EXT_RE = re.compile(r"\.(?:md|markdown|txt)$", re.I)
 NOTE_DIR_RE = re.compile(
@@ -53,7 +63,7 @@ PROBE_NAME_RE = re.compile(
     r"(?:^|[_.\-])probes?(?:[_.\-]|$)|[a-z0-9]Probe(?:s|Runner|Host|Tool|Harness|Main|Cli|Script)?\.[a-z0-9]+$",
     re.I,
 )
-HYGIENE_FINDING_RE = re.compile(r"repo hygiene|notes-outside-example-notes|probes-outside-example-probes|notes|probes", re.I)
+HYGIENE_FINDING_RE = re.compile(r"repo hygiene|notes-outside-example-notes|probes-outside-example-probes|loose-root-file|loose root|notes|probes", re.I)
 
 
 def _clean(path):
@@ -113,6 +123,20 @@ def _is_probe_file(path):
     return bool(PROBE_NAME_RE.search(base))
 
 
+def _is_loose_root_file(path, is_new=False):
+    if not is_new:
+        return False
+    cleaned = _clean(path)
+    if not cleaned or "/" in cleaned:
+        return False
+    low = cleaned.lower()
+    if low.startswith(".") or low in STANDARD_ROOT_DOCS or low in STANDARD_ROOT_CONFIGS:
+        return False
+    if low.endswith(STANDARD_ROOT_EXTS):
+        return False
+    return True
+
+
 def analyze_pr(repo, diff):
     if not applies(repo):
         return {"repo": repo, "applies": False, "violations": [], "blocking_reasons": [], "summary": "Repo Hygiene Guard does not apply.", "at": time.time()}
@@ -149,11 +173,23 @@ def analyze_pr(repo, diff):
                     "explanation": f"Note/report file `{cleaned}` does not belong in {repo}",
                     "replacement": "Move all notes across example-repo, example-tools, and godot to https://github.com/example-org/notes",
                 })
+        elif _is_loose_root_file(git_path, is_new=_is_new_file(text)):
+            key = (git_path, "loose-root-file")
+            if key not in seen:
+                seen.add(key)
+                violations.append({
+                    "path": cleaned,
+                    "git_path": git_path,
+                    "line": int(first_line),
+                    "category": "loose-root-file",
+                    "explanation": f"Loose root-level file `{cleaned}` should live inside an organized folder in {repo}",
+                    "replacement": "Move this file into an appropriate project folder (such as src/, scripts/, tools/, or docs/), or dismiss with a reason if it must stay at the repository root",
+                })
     violations.sort(key=lambda v: (v["path"], v["category"]))
     counts = ", ".join(f"{c}: {sum(1 for v in violations if v['category'] == c)}" for c in CATEGORIES if any(v["category"] == c for v in violations))
-    summary = (f"{len(violations)} blocking Repo Hygiene violation(s) ({counts}): move notes to notes and probes to probes."
+    summary = (f"{len(violations)} blocking Repo Hygiene violation(s) ({counts}): keep notes, probes, and loose root files organized."
                if violations else
-               "No Repo Hygiene violations: no notes or stray probes added.")
+               "No Repo Hygiene violations: no stray notes, probes, or loose root files added.")
     return {
         "repo": repo,
         "applies": True,
@@ -237,11 +273,14 @@ def status_for(report, repo=None, number=None, open_findings=None):
         return "success", "Repo hygiene: all findings dismissed with reason"
     notes = sum(1 for v in remaining if v["category"] == "notes-outside-example-notes")
     probes = sum(1 for v in remaining if v["category"] == "probes-outside-example-probes")
+    loose = sum(1 for v in remaining if v["category"] == "loose-root-file")
     parts = []
     if notes:
         parts.append(f"{notes} note(s) -> notes")
     if probes:
         parts.append(f"{probes} probe(s) -> probes")
+    if loose:
+        parts.append(f"{loose} loose root file(s)")
     return "failure", f"Repo hygiene: {', '.join(parts)}"[:140]
 
 
