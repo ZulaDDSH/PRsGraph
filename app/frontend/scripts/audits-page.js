@@ -10,6 +10,9 @@ const AUDIT_TABS = [
   { id: "doorways", title: "Doorways", endpoint: "/review/api/doorway-audit", fast: true,
     desc: "Enforces example-repo doorways: IRecordReader / RadicleRecordReader for record queries, PlayRecordAccess for locked runtime reads, Ba2ExtractorService / TextureService for archives, and IEngineServices for Core/Simulation/Ui.",
     fixLabel: "Route through", tone: "" },
+  { id: "fo4ide", title: "FO4IDE Boundary", endpoint: "/review/api/fo4ide-boundary-audit", fast: true,
+    desc: "Enforces that FO4IDE (PluginEditTool/web/src and PluginEditTool/native) stays a thin frontend layer and all real Fallout 4 binary, subrecord, schema, and domain logic lives in Radicle.",
+    fixLabel: "Move to Radicle", tone: "" },
   { id: "boundaries", title: "Wrapper / API boundaries", endpoint: "/review/api/boundary-audit", fast: true,
     desc: "Checks for native P/Invoke bypasses, direct host OS/IO/HTTP calls outside service wrappers, direct Radicle FFI bypasses, custom .pr-review/api-boundaries.json rules, and unwrapped RadicleNative exports in example-tools.",
     fixLabel: "Use instead", tone: "" },
@@ -27,6 +30,8 @@ const AUDIT_PRESETS = [
   ["opencw/OpenCw.Simulation", "opencw/OpenCw.Simulation"],
   ["opencw/OpenCw.Ui", "opencw/OpenCw.Ui"],
   ["opencw/Services", "opencw/Services"],
+  ["PluginEditTool/native", "PluginEditTool/native"],
+  ["PluginEditTool/web/src", "PluginEditTool/web/src"],
 ];
 
 function auditRepos() {

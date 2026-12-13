@@ -53,6 +53,8 @@ import api_boundary_audit
 import doorway_guard
 import hygiene_guard
 import doorway_audit
+import fo4ide_boundary_guard
+import fo4ide_boundary_audit
 import spaghetti_guard
 import spaghetti_audit
 import brain
@@ -241,7 +243,7 @@ NOTES_MAX = 12000
 NOTE_MAX = 2000
 RATINGS = ("good", "partly", "wrong")
 CLAUDE_SETTINGS = json.dumps({"permissions": {"deny": [f"Read(//{d})" for d in ("run/secrets/**", "home/claude/**", "app/**", "proc/**", "etc/**", "root/**", "tmp/**", "work/reviews/**", "work/commands/**", "work/history/**", "work/notes/**", "work/findings/**", "work/learnings/**", "work/learning-data/**", "work/logs/**", "work/feedback.jsonl", "work/grades.jsonl", "work/settings.json", "work/usage-seen.json")]}})
-STATE_DENY = ("work/brain/**", "work/repos.json", "work/reviewers.json", "work/gate.json", "work/ready.json", "work/auto_since", "work/auto_merged_since", "work/oneoff-audit/**", "work/radicle-audit/**", "work/boundary-audit/**", "work/spaghetti-audit/**", "work/doorway-audit/**")
+STATE_DENY = ("work/brain/**", "work/repos.json", "work/reviewers.json", "work/gate.json", "work/ready.json", "work/auto_since", "work/auto_merged_since", "work/oneoff-audit/**", "work/radicle-audit/**", "work/boundary-audit/**", "work/spaghetti-audit/**", "work/doorway-audit/**", "work/fo4ide-boundary-audit/**")
 
 
 def checkout_root():
@@ -3306,6 +3308,7 @@ ROUTE_POLICY = {
     "/review/api/radicle-audit": {"owner_write": True, "owner_read": True},
     "/review/api/boundary-audit": {"owner_write": True, "owner_read": True},
     "/review/api/doorway-audit": {"owner_write": True, "owner_read": True},
+    "/review/api/fo4ide-boundary-audit": {"owner_write": True, "owner_read": True},
     "/review/api/audits/run-all": {"owner_write": True, "owner_read": True},
     "/review/api/audits/export": {"owner_read": True},
     "/review/api/spaghetti-audit": {"owner_write": True, "owner_read": True},
@@ -3950,10 +3953,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 mcp_core.PR = quota.PR = pacing.PR = opencode_direct.PR = webhook.PR = activity.PR = reviewer.PR = brain.PR = review_comments.PR = review_threads.PR = checklist.PR = history.PR = merged.PR = gate.PR = findings.PR = freshness.PR = grading.PR = learning.PR = knowledge.PR = presets.PR = errorlog.PR = progress.PR = repos.PR = ready.PR = board.PR = fixcheck.PR = explaincheck.PR = appauth.PR = remote.PR = sys.modules[__name__]
-codegraph_builds.PR = codegraph_store.PR = one_off_scan.PR = oneoff_audit.PR = zen.PR = goals.PR = disproval.PR = features_api.PR = regression.PR = ci_live.PR = radicle_guard.PR = radicle_audit.PR = api_boundary_guard.PR = api_boundary_audit.PR = doorway_guard.PR = doorway_audit.PR = spaghetti_guard.PR = spaghetti_audit.PR = coderabbit.PR = hygiene_guard.PR = autofix.PR = sys.modules[__name__]
+codegraph_builds.PR = codegraph_store.PR = one_off_scan.PR = oneoff_audit.PR = zen.PR = goals.PR = disproval.PR = features_api.PR = regression.PR = ci_live.PR = radicle_guard.PR = radicle_audit.PR = api_boundary_guard.PR = api_boundary_audit.PR = doorway_guard.PR = doorway_audit.PR = fo4ide_boundary_guard.PR = fo4ide_boundary_audit.PR = spaghetti_guard.PR = spaghetti_audit.PR = coderabbit.PR = hygiene_guard.PR = autofix.PR = sys.modules[__name__]
 GET_ROUTES.update({**history.ROUTES, **progress.ROUTES, **grading.ROUTES, **learning.ROUTES, **knowledge.ROUTES, **presets.ROUTES, **errorlog.ROUTES, **ready.ROUTES, **quota.ROUTES, **appauth.ROUTES})
-GET_ROUTES.update({**codegraph_builds.ROUTES, **codegraph_store.ROUTES, **goals.ROUTES, **disproval.ROUTES, **features_api.ROUTES, **regression.ROUTES, **ci_live.ROUTES, **oneoff_audit.ROUTES, **radicle_audit.ROUTES, **api_boundary_audit.ROUTES, **doorway_audit.ROUTES, **spaghetti_audit.ROUTES})
-POST_ROUTES.update({**codegraph_builds.POST_ROUTES, **goals.POST_ROUTES, **features_api.POST_ROUTES, **oneoff_audit.POST_ROUTES, **radicle_audit.POST_ROUTES, **api_boundary_audit.POST_ROUTES, **doorway_audit.POST_ROUTES, **spaghetti_audit.POST_ROUTES})
+GET_ROUTES.update({**codegraph_builds.ROUTES, **codegraph_store.ROUTES, **goals.ROUTES, **disproval.ROUTES, **features_api.ROUTES, **regression.ROUTES, **ci_live.ROUTES, **oneoff_audit.ROUTES, **radicle_audit.ROUTES, **api_boundary_audit.ROUTES, **doorway_audit.ROUTES, **fo4ide_boundary_audit.ROUTES, **spaghetti_audit.ROUTES})
+POST_ROUTES.update({**codegraph_builds.POST_ROUTES, **goals.POST_ROUTES, **features_api.POST_ROUTES, **oneoff_audit.POST_ROUTES, **radicle_audit.POST_ROUTES, **api_boundary_audit.POST_ROUTES, **doorway_audit.POST_ROUTES, **fo4ide_boundary_audit.POST_ROUTES, **spaghetti_audit.POST_ROUTES})
 POST_ROUTES.update({**learning.POST_ROUTES, **presets.POST_ROUTES, **errorlog.POST_ROUTES, **repos.POST_ROUTES, **ready.POST_ROUTES, **mcp_agents.POST_ROUTES, **claude_accounts.POST_ROUTES})
 claude_accounts.PR = sys.modules[__name__]
 POST_ROUTES["/review/api/migrate-boards"] = handle_migrate_boards

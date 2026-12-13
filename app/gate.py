@@ -14,6 +14,7 @@ import errorlog
 import radicle_guard
 import api_boundary_guard
 import doorway_guard
+import fo4ide_boundary_guard
 import hygiene_guard
 import spaghetti_guard
 import regression
@@ -243,6 +244,11 @@ def statuses_for(row):
     dw_guard = doorway_guard.load(row["repo"], row["number"], sha=row.get("sha")) if row.get("repo") and row.get("number") else None
     if dw_guard:
         out.append((doorway_guard.STATUS,) + doorway_guard.status_for(dw_guard))
+    fb_guard = fo4ide_boundary_guard.load(row["repo"], row["number"], sha=row.get("sha")) if row.get("repo") and row.get("number") else None
+    if fb_guard:
+        fb_status = fo4ide_boundary_guard.status_for(fb_guard)
+        if fb_status:
+            out.append((fo4ide_boundary_guard.STATUS,) + fb_status)
     hy_guard = hygiene_guard.load(row["repo"], row["number"], sha=row.get("sha")) if row.get("repo") and row.get("number") else None
     if hy_guard:
         out.append((hygiene_guard.STATUS,) + hygiene_guard.status_for(hy_guard, repo=row["repo"], number=row["number"]))
@@ -282,6 +288,8 @@ def _load_published_once():
                     spaghetti_guard.PUBLISHED[key] = val
                 if parts[2] == doorway_guard.STATUS:
                     doorway_guard.PUBLISHED[key] = val
+                if parts[2] == fo4ide_boundary_guard.STATUS:
+                    fo4ide_boundary_guard.PUBLISHED[key] = val
                 if parts[2] == hygiene_guard.STATUS:
                     hygiene_guard.PUBLISHED[key] = val
 
@@ -328,11 +336,14 @@ def publish_cycle():
             if key[2] == doorway_guard.STATUS and doorway_guard.PUBLISHED.get(key) == (state, text):
                 PUBLISHED[key] = (state, text)
                 continue
+            if key[2] == fo4ide_boundary_guard.STATUS and fo4ide_boundary_guard.PUBLISHED.get(key) == (state, text):
+                PUBLISHED[key] = (state, text)
+                continue
             if key[2] == hygiene_guard.STATUS and hygiene_guard.PUBLISHED.get(key) == (state, text):
                 PUBLISHED[key] = (state, text)
                 continue
             try:
-                posted_state = state if key[2] in (regression.STATUS, radicle_guard.STATUS, api_boundary_guard.STATUS, spaghetti_guard.STATUS, doorway_guard.STATUS, hygiene_guard.STATUS) else shown(state)
+                posted_state = state if key[2] in (regression.STATUS, radicle_guard.STATUS, api_boundary_guard.STATUS, spaghetti_guard.STATUS, doorway_guard.STATUS, fo4ide_boundary_guard.STATUS, hygiene_guard.STATUS) else shown(state)
                 PR.gh_write("POST", f"/repos/{row['repo']}/statuses/{row['sha']}", {"state": posted_state, "context": key[2], "description": text})
             except PR.RateLimited:
                 if sent:
@@ -357,6 +368,8 @@ def publish_cycle():
                 spaghetti_guard.PUBLISHED[key] = (state, text)
             if key[2] == doorway_guard.STATUS:
                 doorway_guard.PUBLISHED[key] = (state, text)
+            if key[2] == fo4ide_boundary_guard.STATUS:
+                fo4ide_boundary_guard.PUBLISHED[key] = (state, text)
             if key[2] == hygiene_guard.STATUS:
                 hygiene_guard.PUBLISHED[key] = (state, text)
             PR.trim(PUBLISHED)

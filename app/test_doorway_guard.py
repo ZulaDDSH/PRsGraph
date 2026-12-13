@@ -144,7 +144,7 @@ class DoorwayAuditAndRoutes(unittest.TestCase):
             doorway_audit.RUNNING.clear()
             code2, body2 = doorway_audit.run_all_route({"repo": "o/a", "scope": "", "_user": "nomad"})
             self.assertEqual(code2, 200)
-            self.assertEqual(set(body2["reports"]), {"radicle", "doorways", "boundaries", "spaghetti"})
+            self.assertEqual(set(body2["reports"]), {"radicle", "doorways", "fo4ide", "boundaries", "spaghetti"})
             doorway_audit.radicle_audit.RUNNING.clear()
             doorway_audit.api_boundary_audit.RUNNING.clear()
             doorway_audit.spaghetti_audit.RUNNING.clear()

@@ -39,6 +39,7 @@ import prose
 import radicle_guard
 import api_boundary_guard
 import doorway_guard
+import fo4ide_boundary_guard
 import hygiene_guard
 import spaghetti_guard
 import regression
@@ -982,6 +983,17 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 sizes["doorway_guard"] = len(dw_block)
     except Exception as exc:
         errorlog.warn("review", "Doorway guard analysis failed", exc, repo=repo, number=number)
+    fb_report = None
+    try:
+        fb_cfg, _ = fo4ide_boundary_guard.load_config(repo, (meta.get("base") or {}).get("sha"))
+        if fo4ide_boundary_guard.applies(repo, fb_cfg):
+            fb_report = fo4ide_boundary_guard.analyze_pr(repo, diff, config=fb_cfg)
+            fb_block = fo4ide_boundary_guard.prompt_block(repo, fb_report, config=fb_cfg)
+            if fb_block:
+                tail += fb_block
+                sizes["fo4ide_boundary_guard"] = len(fb_block)
+    except Exception as exc:
+        errorlog.warn("review", "FO4IDE boundary guard analysis failed", exc, repo=repo, number=number)
     hy_report = None
     try:
         if hygiene_guard.applies(repo):
@@ -1282,6 +1294,11 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 if dw_hits:
                     combined["new"] = combined["new"] + [doorway_guard.finding(h) for h in dw_hits]
                     text += "\n\n" + doorway_guard.section(dw_hits, PR.sanitize_comment)
+            if fb_report and fb_report.get("violations"):
+                fb_hits = fo4ide_boundary_guard.uncovered(fb_report["violations"], combined["new"], combined["previous"], store["findings"])
+                if fb_hits:
+                    combined["new"] = combined["new"] + [fo4ide_boundary_guard.finding(h) for h in fb_hits]
+                    text += "\n\n" + fo4ide_boundary_guard.section(fb_hits, PR.sanitize_comment)
             if hy_report and hy_report.get("violations"):
                 hy_hits = hygiene_guard.uncovered(hy_report["violations"], combined["new"], combined["previous"], store["findings"])
                 if hy_hits:
@@ -1379,6 +1396,13 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 doorway_guard.publish(repo, number, sha, dw_report, open_findings=store.get("findings") or ())
         except Exception as exc:
             errorlog.warn("review", "Saving or publishing Doorway guard check failed", exc, repo=repo, number=number)
+    if fb_report and fb_report.get("applies") and not stale:
+        try:
+            fo4ide_boundary_guard.save(repo, number, sha, fb_report)
+            if not post_merge:
+                fo4ide_boundary_guard.publish(repo, number, sha, fb_report, open_findings=store.get("findings") or ())
+        except Exception as exc:
+            errorlog.warn("review", "Saving or publishing FO4IDE boundary guard check failed", exc, repo=repo, number=number)
     if hy_report and hy_report.get("applies") and not stale:
         try:
             hygiene_guard.save(repo, number, sha, hy_report)

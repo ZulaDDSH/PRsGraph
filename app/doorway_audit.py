@@ -11,6 +11,7 @@ import api_boundary_audit
 import codegraph_builds
 import doorway_guard
 import errorlog
+import fo4ide_boundary_audit
 import oneoff_audit
 import radicle_audit
 import spaghetti_audit
@@ -157,6 +158,7 @@ def _run_all_worker(repo, scope, user, reports):
     modules = [
         ("radicle", radicle_audit),
         ("doorways", sys.modules[__name__]),
+        ("fo4ide", fo4ide_boundary_audit),
         ("boundaries", api_boundary_audit),
         ("spaghetti", spaghetti_audit),
     ]
@@ -203,6 +205,7 @@ def start_all_fast(repo, scope, user):
     modules = [
         ("radicle", radicle_audit),
         ("doorways", sys.modules[__name__]),
+        ("fo4ide", fo4ide_boundary_audit),
         ("boundaries", api_boundary_audit),
         ("spaghetti", spaghetti_audit),
     ]
@@ -269,6 +272,7 @@ def _audit_suites():
     return (
         ("radicle", "Radicle real data", radicle_audit, "Replace with"),
         ("doorways", "Doorways", sys.modules[__name__], "Route through"),
+        ("fo4ide", "FO4IDE Boundary", fo4ide_boundary_audit, "Move to Radicle"),
         ("boundaries", "Wrapper / API boundaries", api_boundary_audit, "Use instead"),
         ("spaghetti", "Spaghetti & coupling", spaghetti_audit, "Refactor"),
         ("oneoff", "One-off fixes", oneoff_audit, "Guidance"),

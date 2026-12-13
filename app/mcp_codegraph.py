@@ -72,6 +72,15 @@ def doorway_audit(args):
     return {"report": data.get("report"), "note": UNTRUSTED}
 
 
+def fo4ide_boundary_audit(args):
+    repo = core.repo_arg(args["repo"])
+    if args.get("start"):
+        data = mcp_review.api("POST", "/review/api/fo4ide-boundary-audit", {"repo": repo, "scope": args.get("scope", "")})
+    else:
+        data = mcp_review.api("GET", "/review/api/fo4ide-boundary-audit?" + urllib.parse.urlencode({"repo": repo}))
+    return {"report": data.get("report"), "note": UNTRUSTED}
+
+
 def list_graphs(_args):
     data = mcp_review.api("GET", "/review/api/graphs")
     graphs = [
@@ -523,6 +532,21 @@ TOOLS = [
         },
         ("repo",),
         doorway_audit,
+        write=True,
+        open_world=False,
+        audience="owner",
+    ),
+    core.tool(
+        "codegraph_fo4ide_boundary_audit",
+        "WRITE (Owner only): audit FO4IDE (PluginEditTool/native and PluginEditTool/web/src) for Fallout 4 logic that belongs in Radicle (raw subrecord bytes, direct binary I/O, hardcoded Bethesda lists, hardcoded FO4 bitflags in React, or web-worker domain engines). "
+        "start=true begins an audit; call again without start to read its progress and findings.",
+        {
+            "repo": REPO,
+            "scope": {"type": "string", "maxLength": 300, "description": "Optional folder in the repository to audit. Default: all of it."},
+            "start": {"type": "boolean", "description": "Start a new audit. Default false: return the last report."},
+        },
+        ("repo",),
+        fo4ide_boundary_audit,
         write=True,
         open_world=False,
         audience="owner",
