@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-label="PRsGraph 5-stage review and autofix pipeline">
+  <defs>
+    <linearGradient id="pbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090E1A"/>
+      <stop offset="100%" stop-color="#0E1629"/>
+    </linearGradient>
+    <linearGradient id="arrowGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="240" rx="16" fill="url(#pbg)" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="36" y="38" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">HOW PRSGRAPH PROCESSES EVERY PULL REQUEST</text>
+
+  <!-- Connectors -->
+  <g stroke="url(#arrowGrad)" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M238 134 L268 134 M262 128 L268 134 L262 140"/>
+    <path d="M472 134 L502 134 M496 128 L502 134 L496 140"/>
+    <path d="M706 134 L736 134 M730 128 L736 134 L730 140"/>
+    <path d="M940 134 L970 134 M964 128 L970 134 L964 140"/>
+  </g>
+
+  <!-- Step 1 -->
+  <g transform="translate(36, 62)">
+    <rect width="200" height="146" rx="12" fill="#111A2E" stroke="#312E81" stroke-width="1.3"/>
+    <rect x="16" y="16" width="28" height="22" rx="6" fill="#1E1B4B"/>
+    <text x="30" y="31" text-anchor="middle" fill="#A5B4FC" font-family="ui-monospace, monospace" font-size="11" font-weight="700">01</text>
+    <text x="52" y="31" fill="#E2E8F0" font-family="ui-sans-serif, sans-serif" font-size="13.5" font-weight="700">Ingest &amp; Sync</text>
+    <text x="16" y="60" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">Webhook or paced poll</text>
+    <text x="16" y="78" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">tracks new commits,</text>
+    <text x="16" y="96" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">CI status &amp; CodeRabbit</text>
+    <text x="16" y="114" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">inline comments.</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g transform="translate(270, 62)">
+    <rect width="200" height="146" rx="12" fill="#111A2E" stroke="#1E3A5F" stroke-width="1.3"/>
+    <rect x="16" y="16" width="28" height="22" rx="6" fill="#0C2A45"/>
+    <text x="30" y="31" text-anchor="middle" fill="#7DD3FC" font-family="ui-monospace, monospace" font-size="11" font-weight="700">02</text>
+    <text x="52" y="31" fill="#E2E8F0" font-family="ui-sans-serif, sans-serif" font-size="13.5" font-weight="700">UID Sandbox</text>
+    <text x="16" y="60" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">Shallow PR checkout</text>
+    <text x="16" y="78" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">runs under throwaway</text>
+    <text x="16" y="96" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">UID 20000–20255 with</text>
+    <text x="16" y="114" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">zero access to secrets.</text>
+  </g>
+
+  <!-- Step 3 -->
+  <g transform="translate(504, 62)">
+    <rect width="200" height="146" rx="12" fill="#111A2E" stroke="#155E75" stroke-width="1.3"/>
+    <rect x="16" y="16" width="28" height="22" rx="6" fill="#083344"/>
+    <text x="30" y="31" text-anchor="middle" fill="#67E8F9" font-family="ui-monospace, monospace" font-size="11" font-weight="700">03</text>
+    <text x="52" y="31" fill="#E2E8F0" font-family="ui-sans-serif, sans-serif" font-size="13.5" font-weight="700">Review + Graph</text>
+    <text x="16" y="60" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">Claude, OpenCode, or</text>
+    <text x="16" y="78" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">local LLM + Code Graph</text>
+    <text x="16" y="96" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">context + deterministic</text>
+    <text x="16" y="114" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">boundary guards.</text>
+  </g>
+
+  <!-- Step 4 -->
+  <g transform="translate(738, 62)">
+    <rect width="200" height="146" rx="12" fill="#111A2E" stroke="#4C1D95" stroke-width="1.3"/>
+    <rect x="16" y="16" width="28" height="22" rx="6" fill="#2E1065"/>
+    <text x="30" y="31" text-anchor="middle" fill="#C4B5FD" font-family="ui-monospace, monospace" font-size="11" font-weight="700">04</text>
+    <text x="52" y="31" fill="#E2E8F0" font-family="ui-sans-serif, sans-serif" font-size="13.5" font-weight="700">Second Check</text>
+    <text x="16" y="60" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">Re-opens cited lines</text>
+    <text x="16" y="78" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">to drop false positives</text>
+    <text x="16" y="96" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">before posting; learns</text>
+    <text x="16" y="114" fill="#94A3B8" font-family="ui-sans-serif, sans-serif" font-size="12">from disprovals.</text>
+  </g>
+
+  <!-- Step 5 -->
+  <g transform="translate(972, 62)">
+    <rect width="192" height="146" rx="12" fill="#0E201D" stroke="#047857" stroke-width="1.4"/>
+    <rect x="16" y="16" width="28" height="22" rx="6" fill="#064E3B"/>
+    <text x="30" y="31" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, monospace" font-size="11" font-weight="700">05</text>
+    <text x="52" y="31" fill="#ECFDF5" font-family="ui-sans-serif, sans-serif" font-size="13.5" font-weight="700">Apply &amp; Gate</text>
+    <text x="16" y="60" fill="#A7F3D0" font-family="ui-sans-serif, sans-serif" font-size="12">Batch-apply code fixes</text>
+    <text x="16" y="78" fill="#A7F3D0" font-family="ui-sans-serif, sans-serif" font-size="12">in 1 commit, then post</text>
+    <text x="16" y="96" fill="#A7F3D0" font-family="ui-sans-serif, sans-serif" font-size="12">pr-review/ready-to-merge</text>
+    <text x="16" y="114" fill="#A7F3D0" font-family="ui-sans-serif, sans-serif" font-size="12">commit status.</text>
+  </g>
+</svg>
