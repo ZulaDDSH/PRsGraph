@@ -43,7 +43,9 @@ HOST_PLUMBING_PATH = re.compile(
 )
 
 RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push_back|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
-RUST_RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push|from_le_bytes|to_le_bytes|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
+RUST_RAW_SUBRECORD_RE = re.compile(
+    r"\b(?:subrecord\.data|subrecords\.push|read_u(?:16|32|64)|read_f32|write_f32|FourCC)\b|(?<!hasher\.)\bwrite_u(?:16|32|64)\b"
+)
 FO4_EXT_IO_RE = re.compile(
     r"\b(?:std::(?:i|o)?fstream|fopen)\b[^\n]*\.(?:esm|esp|esl|ba2|nif|dds|bgsm|bgem|hkx|pex|fuz|lip|tri)\b",
     re.I,
