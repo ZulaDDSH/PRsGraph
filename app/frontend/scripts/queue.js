@@ -177,6 +177,10 @@ function chipFor(pr, r) {
 
 function queueOutcome(pr, reviews) {
   const result = pr.review_outcome, states = queueStates(pr), badges = [], extra = [], waiting = num(pr.waiting_findings);
+  if (pr.draft && S.settings?.skip_draft_auto_review && !reviews.some(entryBusy) && stateOf(pr) !== "done") {
+    badges.push(el("span", { class: "badge neu q-outcome", text: "Draft · Auto-review skipped",
+      title: "Draft pull requests are skipped by auto-review until marked ready. Click Review to run manually." }));
+  }
   if (waiting > 0) badges.push(el("span", { class: "badge warn q-outcome q-waiting", text: `${fmt(waiting)} finding${waiting === 1 ? "" : "s"} waiting for re-review`,
     title: "Findings from the previous review. The latest commit is not reviewed yet: they are re-checked then and are not counted as open." }));
   if (states.includes("findings")) {
@@ -269,8 +273,9 @@ function rowFor(pr) {
     ...labels.slice(0, 2).map(l => el("span", { class: "lab", title: s(l.name), text: s(l.name) })),
     labels.length > 2 ? el("span", { class: "lab", title: labels.slice(2).map(l => s(l.name)).join(", "), text: "+" + (labels.length - 2) }) : null);
   tr.append(el("td", { class: "c-title" },
-    el("div", { class: "t" }, tl,
-      pr.draft ? el("span", { class: "chip", text: "Draft" }) : null,
+    el("div", { class: "t" },
+      pr.draft ? el("span", { class: "chip draft-badge", text: "Draft", title: S.settings?.skip_draft_auto_review ? "Draft PR — skipped by auto-review until marked ready" : "Draft PR" }) : null,
+      tl,
       !pr.draft && Array.isArray(pr.not_ready) && pr.not_ready.length ?
         el("span", { class: "chip warn", text: "Not ready for review", title: pr.not_ready.join("; ") }) : null),
     meta, more.children.length ? more : null));

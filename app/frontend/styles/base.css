@@ -123,6 +123,7 @@ a.tl:hover{color:var(--link);text-decoration:underline}
 .fnd{margin:12px 0}.fnd h4{margin:0 0 6px;font-size:13px}.fnd ul{list-style:none;margin:0;padding:0}.fnd li{padding:6px 0;border-top:1px solid var(--line)}
 .fnd .ft{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.fnd .fh{font-size:12px;color:var(--mute);margin:2px 0 0}
 .chip.ok{background:var(--moss-bg);color:var(--moss)}.chip.bad{background:var(--ember-bg);color:var(--ember)}
+.chip.draft-badge{display:inline-flex;align-items:center;padding:0 7px;border-radius:999px;font-size:11px;line-height:19px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--brass-bg);color:var(--brass);border:1px solid var(--brass);margin-right:6px;flex:none}
 .sugg pre span{display:block;padding:0 10px;white-space:pre}.sugg .sm{background:var(--ember-bg)}.sugg .sp{background:var(--moss-bg)}
 .size .f{font-size:12px;color:var(--mute)}
 .dash{color:var(--mute)}
