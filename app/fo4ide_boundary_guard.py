@@ -84,7 +84,7 @@ def _parse_config(raw):
     if not isinstance(data, dict):
         return dict(DEFAULT_CONFIG), f"Invalid {CONFIG_PATH}: expected a JSON object"
     skip = [str(p) for p in (data.get("skipPaths") or ()) if isinstance(p, str)]
-    return {"enabled": bool(data.get("enabled", True)), "skipPaths": skip}, None
+    return {"enabled": bool(data.get("enabled", False)), "skipPaths": skip}, None
 
 
 def load_local_config(root):
