@@ -22,6 +22,7 @@ CATEGORIES = (
     "hardcoded-bethesda-list",
     "fo4-bitflags-in-web",
     "web-domain-engine",
+    "radicle-host-leak",
 )
 
 UNSAFE_PATH = re.compile(r"[\r\n\t\x00-\x1f]")
@@ -32,9 +33,18 @@ COMMENT_ONLY = re.compile(r"^\s*(//|/\*|\*)")
 NATIVE_SCOPE = re.compile(r"^PluginEditTool/native/(?:apps/fo4ide|include/fo4ide|src)/.*\.(?:cpp|hpp|h)$", re.I)
 TAURI_RUST_SCOPE = re.compile(r"^(?:PluginEditTool/)?src-tauri/src/.*\.rs$", re.I)
 WEB_SCOPE = re.compile(r"^PluginEditTool/web/src/.*\.(?:ts|tsx)$", re.I)
+RADICLE_SCOPE = re.compile(r"^Radicle/.*\.(?:cpp|hpp|h|rs)$", re.I)
+HOST_PLUMBING_PATH = re.compile(
+    r"(^|/)(?:Settings[^/]*|AssistantService|ServiceTargets|WebView[^/]*|Mcp[^/]*|Http[^/]*|Rpc[^/]*|Updater[^/]*|AutoUpdate[^/]*|FileDialog[^/]*|AppSettings[^/]*)\.(?:cpp|hpp|h|rs)$",
+    re.I,
+)
 
 RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push_back|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
 RUST_RAW_SUBRECORD_RE = re.compile(r"\b(?:subrecord\.data|subrecords\.push|from_le_bytes|to_le_bytes|read_u(?:16|32|64)|read_f32|write_u(?:16|32|64)|write_f32|FourCC)\b")
+FO4_EXT_IO_RE = re.compile(
+    r"\b(?:std::(?:i|o)?fstream|fopen)\b[^\n]*\.(?:esm|esp|esl|ba2|nif|dds|bgsm|bgem|hkx|pex|fuz|lip|tri)\b",
+    re.I,
+)
 DIRECT_BIN_IO_RE = re.compile(
     r"\bstd::(?:i|o)?fstream\b[^\n]*\bbinary\b|\bbinary\b[^\n]*\bstd::(?:i|o)?fstream\b"
     r"|\b(?:std::(?:i|o)?fstream|fopen)\b[^\n]*\.(?:esm|esp|esl|ba2|nif|dds|bgsm|bgem|hkx|pex|fuz|lip|tri)\b",
@@ -45,6 +55,11 @@ RUST_DIRECT_BIN_IO_RE = re.compile(
     r"|\bmemmap2::Mmap\b",
     re.I,
 )
+RADICLE_HOST_LEAK_RE = re.compile(
+    r"\b(?:ICoreWebView2\w*|WebView2\w*|tauri::|wry::|tao::|IFileOpenDialog|SHBrowseForFolder|SettingsOpenCode|AssistantService|ServiceTargets)\b"
+    r'|["\']settings\.json["\']',
+    re.I,
+)
 BETHESDA_LIST_RE = re.compile(
     r'"(?:fallout4|dlcrobot|dlccoast|dlcworkshop01|dlcworkshop02|dlcworkshop03|dlcnukaworld|dlcultrahighresolution)(?:\.esm|\.ba2)?"',
     re.I,
@@ -52,7 +67,7 @@ BETHESDA_LIST_RE = re.compile(
 WEB_BITFLAGS_RE = re.compile(r"\{\s*bit\s*:\s*(?:0x[0-9a-fA-F]+|\d+)\s*,\s*label\s*:")
 WEB_BINARY_RE = re.compile(r"\bnew\s+DataView\b|\bgetUint(?:16|32)\b|\bgetFloat32\b")
 WEB_ENGINE_RE = re.compile(r"\bnew\s+Worker\b|\bWORKER_SOURCE\s*=")
-FINDING_RE = re.compile(r"fo4ide boundary|subrecord|radicle|bitflag|binary|bethesda|web-domain-engine", re.I)
+FINDING_RE = re.compile(r"fo4ide boundary|subrecord|radicle|bitflag|binary|bethesda|web-domain-engine|radicle-host-leak", re.I)
 
 DEFAULT_CONFIG = {"enabled": False, "skipPaths": []}
 
@@ -133,7 +148,7 @@ def product(path, skip=()):
         return False
     if _match_any(p, skip):
         return False
-    return bool(NATIVE_SCOPE.search(p) or TAURI_RUST_SCOPE.search(p) or WEB_SCOPE.search(p))
+    return bool(NATIVE_SCOPE.search(p) or TAURI_RUST_SCOPE.search(p) or WEB_SCOPE.search(p) or RADICLE_SCOPE.search(p))
 
 
 def _hit(path, line_no, category, explanation, replacement):
@@ -148,6 +163,8 @@ def scan_lines(path, numbered_lines, config=None):
     is_native = bool(NATIVE_SCOPE.search(cleaned))
     is_tauri_rust = bool(TAURI_RUST_SCOPE.search(cleaned))
     is_web = bool(WEB_SCOPE.search(cleaned))
+    is_radicle = bool(RADICLE_SCOPE.search(cleaned))
+    is_plumbing = bool(HOST_PLUMBING_PATH.search(cleaned))
     out = []
     seen = set()
     for line_no, raw in numbered_lines:
@@ -162,7 +179,8 @@ def scan_lines(path, numbered_lines, config=None):
                     "Manipulates raw Fallout 4 subrecord bytes directly inside FO4IDE frontend host",
                     "Move the subrecord/binary logic into Radicle (fo4::*) and call a typed Radicle API from FO4IDE",
                 ))
-            if DIRECT_BIN_IO_RE.search(line):
+            bin_io_re = FO4_EXT_IO_RE if is_plumbing else DIRECT_BIN_IO_RE
+            if bin_io_re.search(line):
                 candidates.append((
                     "direct-fo4-binary-io",
                     "Performs direct binary file I/O inside FO4IDE instead of Radicle",
@@ -205,6 +223,13 @@ def scan_lines(path, numbered_lines, config=None):
                     "web-domain-engine",
                     "Runs a scripting or domain engine inside the web frontend",
                     "Move script execution and domain orchestration into Radicle and keep web/src strictly presentation + RPC",
+                ))
+        if is_radicle:
+            if RADICLE_HOST_LEAK_RE.search(line):
+                candidates.append((
+                    "radicle-host-leak",
+                    "Pulls desktop UI, app settings, or AI CLI host plumbing into Radicle",
+                    "Keep Radicle strictly Fallout 4 domain logic; move desktop UI, settings.json, and AI/OpenCode CLI launching to PluginEditTool/native or src-tauri",
                 ))
         for cat, exp, rep in candidates:
             key = (cleaned, int(line_no), cat)
