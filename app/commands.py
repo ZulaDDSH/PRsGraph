@@ -551,7 +551,7 @@ def auto_cycle():
     skipped = []
     for pull, retrying in due:
         try:
-            added = PR.queue_pr(pull["repo"], pull["number"], *director(pull, model, effort), [pull], confirmed=bool(pull["draft"]))[1]
+            added = PR.queue_pr(pull["repo"], pull["number"], *director(pull, model, effort), [pull], confirmed=True)[1]
             queued += added
             if added and retrying:
                 note_retry("review", (pull["repo"], pull["number"], pull["sha"]), time.time())
@@ -603,13 +603,15 @@ def _on_settle_timer(repo, number, sha):
         pull = next((p for p in pulls if p["repo"] == repo and p["number"] == number and p["sha"] == sha), None)
         if pull is None or pull["author"].lower().endswith("[bot]"):
             return
+        if pull.get("draft") and PR.load_settings().get("skip_draft_auto_review"):
+            return
         review = PR.load_review(repo, number, sha)
         if review is not None and (review.get("state") == "failed" or PR.freshness.stands(pull, review)):
             return
         if not settled(pull, time.time(), False) or not may_spend(pull):
             return
         try:
-            added = PR.queue_pr(repo, number, *director(pull, model, effort), [pull], confirmed=bool(pull["draft"]))[1]
+            added = PR.queue_pr(repo, number, *director(pull, model, effort), [pull], confirmed=True)[1]
             print(f"settle_timer: {repo}#{number} sha={sha[:7]} queued={added}", flush=True)
         except (ValueError, PR.Busy, PR.Missing) as exc:
             print(f"settle_timer: {repo}#{number} sha={sha[:7]} skipped={type(exc).__name__}", flush=True)
@@ -622,8 +624,9 @@ def schedule_settle_timers(rows, seed=False):
     if PR is None or not PR.load_settings().get("auto_review"):
         return
     now = time.time()
+    skip_draft = bool(PR.load_settings().get("skip_draft_auto_review"))
     for pull in rows or ():
-        if pull.get("stale") or (pull.get("author") or "").lower().endswith("[bot]"):
+        if pull.get("stale") or (pull.get("author") or "").lower().endswith("[bot]") or (skip_draft and pull.get("draft")):
             continue
         repo, number, sha = pull["repo"], pull["number"], pull["sha"]
         key = (repo, number)

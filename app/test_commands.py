@@ -422,11 +422,16 @@ class AutoReview(Base):
             commands.auto_cycle()
         self.assertEqual({tuple(pr.JOBS.get_nowait()[3:5]) for _ in range(pr.JOBS.qsize())}, {("opus", "medium")})
 
-    def test_a_draft_with_failing_ci_is_reviewed_but_a_ready_one_waits_for_ci(self):
-        pr.update_settings({"auto_review": True})
+    def test_ready_and_draft_prs_with_failing_ci_are_auto_reviewed_unless_drafts_skipped(self):
+        pr.update_settings({"auto_review": True, "skip_draft_auto_review": False})
         with mock.patch.object(pr, "live_prs", return_value=[dict(PULL, number=6, draft=True, checks="failure"), dict(PULL, number=8, checks="failure")]):
+            self.assertEqual(commands.auto_cycle(), 2)
+            queued = {pr.JOBS.get_nowait()[1] for _ in range(2)}
+            self.assertEqual(queued, {6, 8})
+        pr.update_settings({"auto_review": True, "skip_draft_auto_review": True})
+        with mock.patch.object(pr, "live_prs", return_value=[dict(PULL, number=9, draft=True, checks="failure"), dict(PULL, number=10, checks="failure")]):
             self.assertEqual(commands.auto_cycle(), 1)
-            self.assertEqual(pr.JOBS.get_nowait()[1], 6)
+            self.assertEqual(pr.JOBS.get_nowait()[1], 10)
 
     def test_a_previously_reviewed_draft_with_a_new_head_is_queued(self):
         pr.update_settings({"auto_review": True})
