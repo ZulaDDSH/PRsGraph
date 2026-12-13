@@ -15,6 +15,7 @@ import radicle_guard
 import api_boundary_guard
 import doorway_guard
 import fo4ide_boundary_guard
+import feature_complete_guard
 import hygiene_guard
 import spaghetti_guard
 import regression
@@ -252,6 +253,9 @@ def statuses_for(row):
     hy_guard = hygiene_guard.load(row["repo"], row["number"], sha=row.get("sha")) if row.get("repo") and row.get("number") else None
     if hy_guard:
         out.append((hygiene_guard.STATUS,) + hygiene_guard.status_for(hy_guard, repo=row["repo"], number=row["number"]))
+    fc_guard = feature_complete_guard.load(row["repo"], row["number"], sha=row.get("sha")) if row.get("repo") and row.get("number") else None
+    if fc_guard:
+        out.append((feature_complete_guard.STATUS,) + feature_complete_guard.status_for(fc_guard))
     return out
 
 
@@ -292,6 +296,8 @@ def _load_published_once():
                     fo4ide_boundary_guard.PUBLISHED[key] = val
                 if parts[2] == hygiene_guard.STATUS:
                     hygiene_guard.PUBLISHED[key] = val
+                if parts[2] == feature_complete_guard.STATUS:
+                    feature_complete_guard.PUBLISHED[key] = val
 
 
 def _save_published():
@@ -342,8 +348,11 @@ def publish_cycle():
             if key[2] == hygiene_guard.STATUS and hygiene_guard.PUBLISHED.get(key) == (state, text):
                 PUBLISHED[key] = (state, text)
                 continue
+            if key[2] == feature_complete_guard.STATUS and feature_complete_guard.PUBLISHED.get(key) == (state, text):
+                PUBLISHED[key] = (state, text)
+                continue
             try:
-                posted_state = state if key[2] in (regression.STATUS, radicle_guard.STATUS, api_boundary_guard.STATUS, spaghetti_guard.STATUS, doorway_guard.STATUS, fo4ide_boundary_guard.STATUS, hygiene_guard.STATUS) else shown(state)
+                posted_state = state if key[2] in (regression.STATUS, radicle_guard.STATUS, api_boundary_guard.STATUS, spaghetti_guard.STATUS, doorway_guard.STATUS, fo4ide_boundary_guard.STATUS, hygiene_guard.STATUS, feature_complete_guard.STATUS) else shown(state)
                 PR.gh_write("POST", f"/repos/{row['repo']}/statuses/{row['sha']}", {"state": posted_state, "context": key[2], "description": text})
             except PR.RateLimited:
                 if sent:
