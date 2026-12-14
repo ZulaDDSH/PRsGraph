@@ -27,7 +27,10 @@ CATEGORIES = (
     "empty-or-trivial-file",
 )
 EXTENSIONS = (".cs", ".rs", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".ts", ".tsx", ".js", ".jsx", ".py", ".gd")
-REF_EXTENSIONS = EXTENSIONS + (".csproj", ".sln", ".tscn", ".tres", ".json", ".toml", ".cmake", ".txt", ".yml", ".yaml", ".html")
+REF_EXTENSIONS = EXTENSIONS + (
+    ".csproj", ".sln", ".tscn", ".tres", ".godot", ".cfg", ".ini",
+    ".ps1", ".sh", ".bat", ".cmd", ".json", ".toml", ".cmake", ".txt", ".yml", ".yaml", ".html",
+)
 SKIP_FOLDERS = re.compile(
     r"(^|/)(\.[^/]*|tests?|__tests__|fixtures?|mocks?|thirdparty|third_party|vendor|node_modules|bin|obj|dist|build|generated|target|screenshots)/",
     re.I,
@@ -59,6 +62,10 @@ STUB_RE = re.compile(
 )
 PLACEHOLDER_STR_RE = re.compile(r"\b(?:coming\s+soon|not\s+implemented\s+yet|placeholder\s+(?:ui|screen|panel|view|page|widget))\b", re.I)
 DECL_TYPE_RE = re.compile(r"\b(?:class|struct|enum|interface|record|trait)\s+([A-Za-z_]\w{2,})\b")
+AUTO_LOADED_RE = re.compile(
+    r"\[\s*(?:ModuleInitializer|RuntimeInitializeOnLoadMethod|Tool|GlobalClass)\b"
+    r"|:\s*(?:[A-Za-z0-9_.,\s]*,\s*)?(?:EditorPlugin|I[A-Z]\w*Tool|I[A-Z]\w*Plugin|IHostedService)\b",
+)
 
 COMMENT_BLOCK_MIN = 10
 DUP_WINDOW = 15
@@ -218,7 +225,7 @@ def _detect_orphans(root, scanned):
         low = rel.lower()
         if not (low.endswith(REF_EXTENSIONS) or low.rsplit("/", 1)[-1] == "cmakelists.txt"):
             continue
-        if re.search(r"(^|/)(\.[^/]*|node_modules|bin|obj|dist|build|target|vendor|thirdparty|third_party)/", low):
+        if re.search(r"(^|/)(\.git|\.vs|\.idea|node_modules|bin|obj|dist|build|target|vendor|thirdparty|third_party)/", low):
             continue
         try:
             if file.stat().st_size > MAX_FILE_BYTES:
@@ -240,6 +247,8 @@ def _detect_orphans(root, scanned):
         if len(stem) < 4 or low_stem in ENTRYPOINT_NAMES or ENTRYPOINT_SUFFIX_RE.search(stem):
             continue
         if base.lower().endswith((".h", ".hpp")):
+            continue
+        if AUTO_LOADED_RE.search(text):
             continue
         symbols = {stem}
         symbols.update(DECL_TYPE_RE.findall(text))
