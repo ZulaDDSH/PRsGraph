@@ -58,14 +58,35 @@ def _regression_summary(p):
     }
 
 
+def _guard_failures(p):
+    try:
+        host = core.host()
+        gate = getattr(host, "gate", None)
+        if not gate or not p.get("repo") or not p.get("number") or not p.get("sha"):
+            return []
+        out = []
+        for ctx, st, desc in gate.statuses_for(p):
+            if st == "failure" and ctx not in (gate.STATUS, "pr-review/reviewed"):
+                out.append({"check": ctx, "reason": str(desc or "")[:140]})
+        return out
+    except Exception:
+        return []
+
+
 def row(p):
     review = p.get("review") if isinstance(p.get("review"), dict) else {}
     outcome = p.get("review_outcome") if isinstance(p.get("review_outcome"), dict) else {}
     result = {"repo": p.get("repo"), "number": p.get("number"), "title": str(p.get("title") or "")[:200], "url": p.get("url"), "author": p.get("author"),
             "draft": bool(p.get("draft")), "ci": p.get("checks"), "review": review.get("state"), "reviews": [{k: r.get(k) for k in ("model", "state")} for r in p.get("reviews") or []],
-            "open_findings": outcome.get("open", 0), "waiting_findings": p.get("waiting_findings", 0), "not_ready": (p.get("not_ready") or [])[:5]}
+            "open_findings": outcome.get("open", 0), "advisory_findings": outcome.get("advisory", 0),
+            "waiting_findings": p.get("waiting_findings", 0), "not_ready": (p.get("not_ready") or [])[:5]}
+    if isinstance(outcome.get("by_model"), dict) and outcome.get("by_model"):
+        result["by_model"] = outcome["by_model"]
     if outcome.get("unavailable"):
         result["findings_unavailable"] = True
+    guard_fails = _guard_failures(p)
+    if guard_fails:
+        result["guard_failures"] = guard_fails
     reg = _regression_summary(p)
     if reg:
         result["regression"] = reg
@@ -84,6 +105,7 @@ def _matches_state(r, st):
             r.get("findings_unavailable")
             or (r.get("open_findings") or 0) > 0
             or r.get("ci") == "failure"
+            or r.get("guard_failures")
             or (r.get("regression") or {}).get("blocking")
             or r.get("review") == "error"
         )
