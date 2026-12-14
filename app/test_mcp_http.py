@@ -29,7 +29,7 @@ LINEAR_READS = {"linear_search_issues", "linear_get_issue", "linear_list_teams"}
 WRITES = {"review_run", "review_cancel", "review_post_disproval", "review_apply_suggestions", "linear_create_issue", "linear_update_issue", "linear_add_comment", "linear_issue_from_finding", "review_decide_learning", "agent_token_create", "agent_token_list", "agent_token_revoke",
           "learning_lesson_create", "learning_lesson_manage", "learning_settings_update",
           "github_branch_create", "github_file_write", "github_file_delete", "github_pr_create", "github_pr_comment",
-          "chat_pin", "chat_task_delete", "chat_doc_delete", "codegraph_delete", "codegraph_oneoff_audit", "codegraph_radicle_audit", "codegraph_api_boundary_audit", "codegraph_spaghetti_audit", "codegraph_doorway_audit", "codegraph_fo4ide_boundary_audit", "director_dm_read", "director_dm_post", "chat_ban", "chat_unban", "chat_lockdown", "director_shift_report", "director_rules_list", "director_rules_manage"}
+          "chat_pin", "chat_task_delete", "chat_doc_delete", "codegraph_delete", "codegraph_oneoff_audit", "codegraph_radicle_audit", "codegraph_api_boundary_audit", "codegraph_spaghetti_audit", "codegraph_doorway_audit", "codegraph_fo4ide_boundary_audit", "codegraph_bloat_audit", "director_dm_read", "director_dm_post", "chat_ban", "chat_unban", "chat_lockdown", "director_shift_report", "director_rules_list", "director_rules_manage"}
 TOKEN_TOOLS = {"agent_token_create", "agent_token_list", "agent_token_revoke"}
 OWNER_ONLY = {"runtime_status_update", "re_stats", "re_search", "re_symbols", "re_read_doc", "flow_board_get", "flow_board_update", "flow_node_create", "flow_node_update", "flow_node_delete", "flow_edge_manage"}
 WRITE_ARGS = {"review_run": {"repo": "o/a", "number": 1}, "review_cancel": {"repo": "o/a", "number": 1, "model": "sonnet"},
@@ -48,6 +48,7 @@ WRITE_ARGS = {"review_run": {"repo": "o/a", "number": 1}, "review_cancel": {"rep
               "codegraph_spaghetti_audit": {"repo": "o/a"},
               "codegraph_doorway_audit": {"repo": "o/a"},
               "codegraph_fo4ide_boundary_audit": {"repo": "o/a"},
+              "codegraph_bloat_audit": {"repo": "o/a"},
               "github_branch_create": {"repo": "o/a", "branch": "agent/test"},
               "github_file_write": {"repo": "o/a", "path": "docs/a.md", "branch": "agent/test", "content": "hi", "message": "add"},
               "github_file_delete": {"repo": "o/a", "path": "docs/a.md", "branch": "agent/test", "message": "rm"},

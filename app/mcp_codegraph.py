@@ -81,6 +81,15 @@ def fo4ide_boundary_audit(args):
     return {"report": data.get("report"), "note": UNTRUSTED}
 
 
+def bloat_audit(args):
+    repo = core.repo_arg(args["repo"])
+    if args.get("start"):
+        data = mcp_review.api("POST", "/review/api/bloat-audit", {"repo": repo, "scope": args.get("scope", "")})
+    else:
+        data = mcp_review.api("GET", "/review/api/bloat-audit?" + urllib.parse.urlencode({"repo": repo}))
+    return {"report": data.get("report"), "note": UNTRUSTED}
+
+
 def list_graphs(_args):
     data = mcp_review.api("GET", "/review/api/graphs")
     graphs = [
@@ -547,6 +556,21 @@ TOOLS = [
         },
         ("repo",),
         fo4ide_boundary_audit,
+        write=True,
+        open_world=False,
+        audience="owner",
+    ),
+    core.tool(
+        "codegraph_bloat_audit",
+        "WRITE (Owner only): audit a repository or folder for dead code and bloat (orphan unreferenced files, commented-out code blocks, dead-code suppressions, copy-pasted duplicate blocks, leftover stubs, and empty/trivial files). "
+        "start=true begins an audit; call again without start to read its progress and findings.",
+        {
+            "repo": REPO,
+            "scope": {"type": "string", "maxLength": 300, "description": "Optional folder in the repository to audit. Default: all of it."},
+            "start": {"type": "boolean", "description": "Start a new audit. Default false: return the last report."},
+        },
+        ("repo",),
+        bloat_audit,
         write=True,
         open_world=False,
         audience="owner",

@@ -19,6 +19,9 @@ const AUDIT_TABS = [
   { id: "spaghetti", title: "Spaghetti & coupling", endpoint: "/review/api/spaghetti-audit", fast: true,
     desc: "Finds deeply nested blocks (5+ levels), giant or overly complex functions, god files, and tangled circular coupling across production code.",
     fixLabel: "Refactor", tone: "warn" },
+  { id: "bloat", title: "Dead code & bloat", endpoint: "/review/api/bloat-audit", fast: true,
+    desc: "Finds orphan unreferenced files, large commented-out code blocks, dead-code suppressions, duplicated code blocks, leftover stubs, and trivial files.",
+    fixLabel: "Clean up", tone: "warn" },
   { id: "oneoff", title: "One-off fixes", endpoint: "/review/api/oneoff-audit", fast: false,
     desc: "Uses Claude to find code hard-coded to one character, item, quest, or record ID where every case should work. Takes several minutes and uses the configured Claude plan.",
     fixLabel: "Guidance", tone: "info" },
@@ -31,7 +34,9 @@ const AUDIT_PRESETS = [
   ["opencw/OpenCw.Ui", "opencw/OpenCw.Ui"],
   ["opencw/Services", "opencw/Services"],
   ["PluginEditTool/native", "PluginEditTool/native"],
+  ["PluginEditTool/rust-host", "PluginEditTool/rust-host"],
   ["PluginEditTool/web/src", "PluginEditTool/web/src"],
+  ["Radicle", "Radicle"],
 ];
 
 function auditRepos() {
