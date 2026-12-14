@@ -433,6 +433,15 @@ class AutoReview(Base):
             self.assertEqual(commands.auto_cycle(), 1)
             self.assertEqual(pr.JOBS.get_nowait()[1], 10)
 
+    def test_external_coderabbit_review_does_not_suppress_auto_review(self):
+        pr.update_settings({"auto_review": True})
+        pr.save_review("o/a", 6, SHA, "coderabbit", {"state": "done", "model": "coderabbit", "external": True, "finished": 9999999999})
+        self.assertIsNotNone(pr.load_review("o/a", 6, SHA, "coderabbit"))
+        self.assertIsNone(pr.load_review("o/a", 6, SHA))
+        with mock.patch.object(pr, "live_prs", return_value=[dict(PULL, number=6)]):
+            self.assertEqual(commands.auto_cycle(), 1)
+            self.assertEqual(pr.JOBS.get_nowait()[1], 6)
+
     def test_a_previously_reviewed_draft_with_a_new_head_is_queued(self):
         pr.update_settings({"auto_review": True})
         pr.save_review("o/a", 6, "b" * 40, "sonnet", {"state": "done", "model": "sonnet", "finished": 1})

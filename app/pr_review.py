@@ -910,7 +910,7 @@ def load_review(repo, number, sha, model=None):
     found = stored_files(repo, number, sha)
     if model:
         return found[model][1] if model in found else None
-    return max((d for _, d in found.values()), key=lambda d: d.get("finished") or 0, default=None)
+    return max((d for m, (_, d) in found.items() if not d.get("external") and m != "coderabbit"), key=lambda d: d.get("finished") or 0, default=None)
 
 
 def save_review(repo, number, sha, model, data):
