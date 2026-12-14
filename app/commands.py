@@ -437,6 +437,40 @@ def _auto_escalate_opus():
     return os.environ.get("AUTO_ESCALATE_OPUS", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _require_feature_complete():
+    return os.environ.get("AUTO_REQUIRE_FEATURE_COMPLETE", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _feature_complete_blocks(pull):
+    """True when AUTO_REQUIRE_FEATURE_COMPLETE is enabled and the PR fails feature_complete_guard (0 AI tokens)."""
+    if not _require_feature_complete() or pull.get("draft"):
+        return False
+    fc = getattr(PR, "feature_complete_guard", None)
+    if fc is None or not fc.applies(pull["repo"]):
+        return False
+    repo, number, sha = pull["repo"], pull["number"], pull["sha"]
+    report = fc.load(repo, number, sha=sha)
+    if report is None:
+        try:
+            raw = PR.gh(f"/repos/{repo}/pulls/{number}", accept="application/vnd.github.v3.diff")
+            diff = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw or "")
+        except Exception:
+            return False
+        report = fc.analyze_pr(repo, diff)
+        fc.save(repo, number, sha, report)
+    stored = []
+    try:
+        for _, store in PR.findings.load_all(repo, number).items():
+            stored.extend(store.get("findings") or ())
+    except Exception:
+        pass
+    state, _ = fc.status_for(report, open_findings=stored)
+    if state == "failure":
+        fc.publish(repo, number, sha, report, open_findings=stored)
+        return True
+    return False
+
+
 def director(pull, model, effort):
     """(model, effort) for an automatic review when the default is Opus or Sonnet, or smart risk escalation when OpenCode is default."""
     if model in PR.OPENCODE_MODELS:
@@ -556,6 +590,9 @@ def auto_cycle():
     due.sort(key=lambda item: (not PR.ready.waiting(item[0]), bool(item[0]["draft"]), changed_lines(item[0])))
     skipped = []
     for pull, retrying in due:
+        if _feature_complete_blocks(pull):
+            skipped.append(f"{pull['repo']}#{pull['number']}:FeatureIncomplete")
+            continue
         try:
             added = PR.queue_pr(pull["repo"], pull["number"], *director(pull, model, effort), [pull], confirmed=True)[1]
             queued += added
@@ -615,6 +652,9 @@ def _on_settle_timer(repo, number, sha):
         if review is not None and (review.get("state") == "failed" or PR.freshness.stands(pull, review)):
             return
         if not settled(pull, time.time(), False) or not may_spend(pull):
+            return
+        if _feature_complete_blocks(pull):
+            print(f"settle_timer: {repo}#{number} sha={sha[:7]} skipped=FeatureIncomplete", flush=True)
             return
         try:
             added = PR.queue_pr(repo, number, *director(pull, model, effort), [pull], confirmed=True)[1]

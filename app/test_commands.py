@@ -444,6 +444,18 @@ class AutoReview(Base):
             self.assertEqual(commands.auto_cycle(), 1)
             self.assertEqual(pr.JOBS.get_nowait()[1], 6)
 
+    def test_feature_complete_pregate_blocks_stub_pr_and_allows_clean_pr(self):
+        pr.update_settings({"auto_review": True})
+        stub_diff = "diff --git a/src/cmd.rs b/src/cmd.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/cmd.rs\n@@ -0,0 +1,1 @@\n+pub fn go() { todo!(); }\n"
+        clean_diff = "diff --git a/src/cmd.rs b/src/cmd.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/cmd.rs\n@@ -0,0 +1,1 @@\n+pub fn go() -> i32 { 1 }\n"
+        with mock.patch.dict("os.environ", {"AUTO_REQUIRE_FEATURE_COMPLETE": "1"}), \
+                mock.patch.object(pr, "live_prs", return_value=[dict(PULL, number=11), dict(PULL, number=12)]), \
+                mock.patch.object(pr, "gh", side_effect=lambda path, accept=None: stub_diff if "/11" in path else clean_diff), \
+                mock.patch.object(pr.feature_complete_guard, "publish") as pub:
+            self.assertEqual(commands.auto_cycle(), 1)
+            self.assertEqual(pr.JOBS.get_nowait()[1], 12)
+            pub.assert_called_once()
+
     def test_a_previously_reviewed_draft_with_a_new_head_is_queued(self):
         pr.update_settings({"auto_review": True})
         pr.save_review("o/a", 6, "b" * 40, "sonnet", {"state": "done", "model": "sonnet", "finished": 1})
