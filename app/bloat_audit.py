@@ -118,7 +118,6 @@ def _scan_single_file(path, text):
         run_start = run_code_like = run_total = 0
 
     for idx, raw in enumerate(lines, 1):
-        stripped = raw.strip()
         m_com = COMMENT_LINE_RE.match(raw)
         if m_com and not DEAD_SUPPRESSION_RE.search(raw):
             if not run_start:
