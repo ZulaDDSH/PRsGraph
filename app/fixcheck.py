@@ -116,16 +116,24 @@ def first_prompt(items):
 
 
 def first_pass(items, work, model, deadline=None):
-    """{index: {"verdict", "reason", "proof"}} from the first reviewer, asked FIRST_BATCH findings at a time. A batch that fails is left out; the
-    error is raised only when no batch answered."""
+    """{index: {"verdict", "reason", "proof"}} from the first reviewer, asked FIRST_BATCH findings at a time. On a turn/timeout error for a multi-item batch, splits once into smaller batches."""
     out, error = {}, None
     for start in range(0, len(items), FIRST_BATCH):
+        chunk = items[start:start + FIRST_BATCH]
         try:
-            got = first_batch(items[start:start + FIRST_BATCH], work, model, deadline)
+            got = first_batch(chunk, work, model, deadline)
         except Exception as exc:
             error = error or exc
             if getattr(exc, "rate_limited", False):
                 break
+            if len(chunk) > 1 and ("maximum number of turns" in str(exc).lower() or "did not finish within" in str(exc).lower()):
+                mid = len(chunk) // 2
+                for sub_off, sub in ((0, chunk[:mid]), (mid, chunk[mid:])):
+                    try:
+                        sub_got = first_batch(sub, work, model, deadline)
+                        out.update({start + sub_off + i: v for i, v in sub_got.items()})
+                    except Exception as sub_exc:
+                        error = error or sub_exc
             continue
         out.update({start + i: v for i, v in got.items()})
     if error is not None and not out:
@@ -135,7 +143,7 @@ def first_pass(items, work, model, deadline=None):
 
 def first_batch(items, work, model, deadline=None):
     """{index: {"verdict", "reason", "proof"}} for one batch. A fixed answer without a proof the checkout shows is read as cannot_tell."""
-    turns = min(50, max(30, 5 * len(items) + 15))
+    turns = min(60, max(40, 6 * len(items) + 18))
     answer = PR.run_claude(first_prompt(items), PR.system_with_notes(FIRST_SYSTEM), model, "medium", work, max_turns=turns, deadline=deadline)
     try:
         data = json.loads(answer[answer.index("{"): answer.rindex("}") + 1])
@@ -261,6 +269,8 @@ def run(repo, number, sha, now=None):
         if first:
             if settings.get("default_reviewer") == "meta" and settings.get("meta_model") in PR.META_MODELS and PR.configured().get("meta"):
                 model = settings["meta_model"]
+            elif settings.get("default_reviewer") == "claude" and PR.configured().get("claude"):
+                model = settings["claude_model"]
             else:
                 model = settings["opencode_model"] if settings["opencode_model"] in opencode_direct.auto(PR.OPENCODE_MODELS) else settings["claude_model"]
             progress.step("Checking open findings against the new code", f"{len(first)} finding{'s' if len(first) != 1 else ''}, first pass", who=model)

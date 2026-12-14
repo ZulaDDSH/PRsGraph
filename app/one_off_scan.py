@@ -111,10 +111,17 @@ def short_id(digits):
     return digits.upper().lstrip("0")
 
 
+STANDARD_HEX_CONSTANTS = {
+    "10FFFF", "7FFFFFFF", "FFFFFF", "FFFFFFFF", "FFFF", "FFFD", "FEFF", "D800", "DBFF", "DC00", "DFFF",
+}
+
+
 def mask(digits):
-    """True for a bit mask, flag or limit, which no record ID looks like."""
+    """True for a bit mask, flag, Unicode sentinel or limit, which no record ID looks like."""
     digits = digits.upper()
-    return len(digits.replace("0", "")) <= 1 or set(digits) <= {"0", "F"} or len(set(digits)) == 1 or digits == "7FFFFFFF"
+    stripped = digits.lstrip("0")
+    return (len(digits.replace("0", "")) <= 1 or set(digits) <= {"0", "F"} or len(set(digits)) == 1
+            or digits in STANDARD_HEX_CONSTANTS or stripped in STANDARD_HEX_CONSTANTS)
 
 
 def in_range(digits):

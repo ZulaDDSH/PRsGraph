@@ -56,9 +56,10 @@ NOTE_NAME_RE = re.compile(
 
 PROBE_DIR_RE = re.compile(r"(^|/)(?:probes|tools/probes|scripts/probes|tests/probes)/", re.I)
 ENGINE_PROBE_RE = re.compile(
-    r"(?:Reflection|Light|GI|Voxel[_-]?GI|Audio|Collision|Physics|Nav|Ray|Camera|Environment|Shadow|Occlusion|Decal)[_-]?Probes?",
+    r"(?:Reflection|Light|GI|Voxel[_-]?GI|Audio|Collision|Physics|Nav|Ray|Camera|Environment|Shadow|Occlusion|Decal|Abi[_-]?Layout|Layout|Interop|Ffi)[_-]?Probes?",
     re.I,
 )
+ABI_PROBE_PATH_RE = re.compile(r"(?:^|/)bindings/[^/]+/tests/[^/]*abi[_-]?layout[_-]?probe[^/]*\.(?:c|cc|cpp|h|hpp|cs|rs)$", re.I)
 PROBE_NAME_RE = re.compile(
     r"(?:^|[_.\-])probes?(?:[_.\-]|$)|[a-z0-9]Probe(?:s|Runner|Host|Tool|Harness|Main|Cli|Script)?\.[a-z0-9]+$",
     re.I,
@@ -113,7 +114,7 @@ def _is_note_file(path, is_new=False):
 def _is_probe_file(path):
     cleaned = _clean(path)
     low = cleaned.lower()
-    if low.startswith(ALLOW_NOTE_PREFIXES):
+    if low.startswith(ALLOW_NOTE_PREFIXES) or ABI_PROBE_PATH_RE.search(low):
         return False
     if PROBE_DIR_RE.search(low):
         return True

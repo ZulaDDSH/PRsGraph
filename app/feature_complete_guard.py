@@ -45,7 +45,9 @@ DEAD_HANDLER_RE = re.compile(
     r"""\bonClick\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*(?://\s*TODO[^\n}]*|console\.(?:log|warn)\s*\(\s*["'`][^"'`]*\b(?:todo|not\s+implemented)\b[^"'`]*["'`]\s*\)\s*;?)\s*\}\s*\}""",
     re.I,
 )
-TAURI_CMD_ATTR_RE = re.compile(r"#\s*\[\s*(?:tauri::)?command\b")
+TAURI_CMD_ATTR_RE = re.compile(r"#\s*\[\s*tauri::command\b")
+BARE_CMD_ATTR_RE = re.compile(r"#\s*\[\s*command\s*\]")
+TAURI_CMD_IMPORT_RE = re.compile(r"\buse\s+tauri::(?:\{[^}]*\bcommand\b|command\b)")
 RUST_FN_NAME_RE = re.compile(r"\bfn\s+([A-Za-z_]\w*)\b")
 GEN_HANDLER_RE = re.compile(r"generate_handler!\s*\[([^\]]*)\]", re.S)
 
@@ -107,6 +109,7 @@ def _scan_lines(path, numbered_lines):
             out.append(_violation(cleaned, line_no, cat, exp, rep))
 
     tauri_cmds = []
+    has_tauri_cmd_import = is_rust and any(TAURI_CMD_IMPORT_RE.search(str(raw or "")) for _, raw in numbered_lines)
     for line_no, raw in numbered_lines:
         line = str(raw or "")
         code, strings, bare = split_line(line, cleaned)
@@ -129,7 +132,7 @@ def _scan_lines(path, numbered_lines):
                         in_cfg_test = False
                         break
                 continue
-            if TAURI_CMD_ATTR_RE.search(code):
+            if TAURI_CMD_ATTR_RE.search(code) or (has_tauri_cmd_import and BARE_CMD_ATTR_RE.search(code)):
                 pending_tauri_cmd = True
             if pending_tauri_cmd:
                 m_fn = RUST_FN_NAME_RE.search(bare)
