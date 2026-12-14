@@ -485,7 +485,10 @@ def refresh(repo, number, sha=None):
         target = next((r for r in rows if r["repo"] == repo and r["number"] == number and sha in (None, r["sha"])), None)
         if target:
             if PR.configured()["github"] and getattr(PR, "blocking", None):
-                PR.blocking.judge(target, PR.blocking.threshold())
+                level = PR.blocking.threshold()
+                b_state, b_text = PR.blocking.check(target, level)
+                if level is not None or (target["repo"], target["sha"]) in PR.blocking.PUBLISHED:
+                    PR.blocking.post(target, b_state, b_text)
             peers = [r for r in rows if r["repo"] == repo and r["sha"] == target["sha"]]
             sync(peers, post=PR.configured()["github"], prune=False, store=False)
             PR.explaincheck.cycle(peers)

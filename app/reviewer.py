@@ -696,9 +696,10 @@ def _snapshot_god_file_over(work, repo, number, model):
     return out
 
 
-def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None, god_file_over=None):
+def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None, god_file_over=None, diff_paths=None):
     now = int(time.time())
     changed = False
+    touched = {str(p).replace("\\", "/").lstrip("./") for p in diff_paths} if diff_paths is not None else None
     for prefix, report, cap in guard_reports:
         if not report or not report.get("applies"):
             continue
@@ -714,16 +715,17 @@ def _auto_resolve_cleared_guards(store, sha, guard_reports, work=None, god_file_
             if not title.startswith(head_prefix) or "):" not in title:
                 continue
             cat = title[len(head_prefix):title.index("):")]
+            path = str(f.get("path") or "").replace("\\", "/").lstrip("./")
             if (f.get("path"), cat) in active:
                 continue
-            if prefix == "Spaghetti Guard" and cat == "god-file":
-                path = f.get("path")
+            reverted = touched is not None and bool(path) and path not in touched
+            if prefix == "Spaghetti Guard" and cat == "god-file" and not reverted:
                 if god_file_over is not None:
-                    if god_file_over.get(path, True):
+                    if god_file_over.get(f.get("path"), True):
                         continue
-                elif _god_file_still_over_limit(work, path):
+                elif _god_file_still_over_limit(work, f.get("path")):
                     continue
-            reason = f"Cleared by {prefix} on {sha[:7]}"
+            reason = f"Cleared by {prefix} on {sha[:7]}" + (" (file reverted from diff)" if reverted else "")
             f["status"] = "resolved"
             f["fixed"] = {"sha": sha, "by": "guard", "reason": reason, "at": now}
             f.setdefault("history", []).append({"sha": sha, "status": "resolved", "note": reason, "at": now})
@@ -1400,7 +1402,7 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                     text += "\n\n" + feature_complete_guard.section(fc_hits, PR.sanitize_comment)
             store, added = findings.apply(store, combined, sha, min_severity, replies=replies, began=started, evidence=evidence, assignments=assignments,
                                           terms=one_off_words)
-            _auto_resolve_cleared_guards(store, sha, (
+            guard_bundle = (
                 ("Radicle Data Guard", rg_report, radicle_guard.MAX_VIOLATIONS),
                 ("API Boundary Guard", ab_report, api_boundary_guard.MAX_VIOLATIONS),
                 ("Spaghetti Guard", sp_report, spaghetti_guard.MAX_VIOLATIONS),
@@ -1408,7 +1410,18 @@ def job(repo, number, sha, model, effort, moved=None, post_merge=False):
                 ("FO4IDE Boundary", fb_report, fo4ide_boundary_guard.MAX_VIOLATIONS),
                 ("Repo Hygiene", hy_report, hygiene_guard.MAX_VIOLATIONS),
                 ("Feature Complete", fc_report, feature_complete_guard.MAX_VIOLATIONS),
-            ), god_file_over=god_file_over)
+            )
+            diff_paths = {p for p, _ in diffplan.split_files(diff or "")}
+            _auto_resolve_cleared_guards(store, sha, guard_bundle, god_file_over=god_file_over, diff_paths=diff_paths)
+            for other_model in findings.stored_models(repo, number):
+                if other_model == model:
+                    continue
+                try:
+                    other_store = findings.load(repo, number, other_model)
+                    if _auto_resolve_cleared_guards(other_store, sha, guard_bundle, god_file_over=god_file_over, diff_paths=diff_paths):
+                        findings.save(repo, number, other_model, other_store)
+                except Exception:
+                    continue
             PR.write_json(pending_path(repo, number, model), {"repo": repo, "number": number, "model": model, "sha": sha, "started": started, "before": before})
             try:
                 findings.save(repo, number, model, store)

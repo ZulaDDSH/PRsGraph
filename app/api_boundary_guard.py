@@ -277,22 +277,30 @@ def _numbered_for(path, text, work):
     return list(enumerate(on_disk.splitlines(), 1)) if on_disk else []
 
 
+def _in_parent_tree(path, parent):
+    """True when `path` lives directly in `parent` or any subdirectory under `parent`."""
+    p = _parent_dir(path).lower()
+    if not parent:
+        return True
+    return p == parent or p.startswith(parent + "/")
+
+
 def _wrapper_corpus(native_path, items, work):
-    """Wrapper C# text from the same directory in the diff and on disk under `work`."""
+    """Wrapper C# text from the same directory tree in the diff and on disk under `work`."""
     parent = _parent_dir(native_path).lower()
-    corpus = [text for path, text in items if _is_radicle_wrapper(path) and _parent_dir(path).lower() == parent and text]
+    corpus = [text for path, text in items if _is_radicle_wrapper(path) and _in_parent_tree(path, parent) and text]
     if work is not None:
         folder = Path(work) / _parent_dir(native_path) if _parent_dir(native_path) else Path(work)
         if folder.is_dir():
             root = Path(work)
-            for candidate in sorted(folder.glob("*.cs")):
+            for candidate in sorted(folder.rglob("*.cs")):
                 if candidate.is_symlink() or not candidate.is_file():
                     continue
                 try:
                     rel = candidate.relative_to(root).as_posix()
                 except ValueError:
                     continue
-                if _parent_dir(rel).lower() == parent and _is_radicle_wrapper(rel):
+                if _in_parent_tree(rel, parent) and _is_radicle_wrapper(rel):
                     try:
                         corpus.append(candidate.read_text(encoding="utf-8", errors="replace"))
                     except OSError:

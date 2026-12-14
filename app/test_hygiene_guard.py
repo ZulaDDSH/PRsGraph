@@ -64,6 +64,7 @@ class HygieneGuardTests(unittest.TestCase):
             + _diff("tools/DoorProbeRunner.cs")
             + _diff("opencw/Services/Rendering/ReflectionProbe.cs")
             + _diff("scene/3d/reflection_probe.cpp")
+            + _diff("Radicle/bindings/csharp/tests/abi_layout_probe.cpp")
             + _diff(".github/notes/plan.md")
         )
         rep = guard.analyze_pr("example-org/example-engine", diff)

@@ -413,6 +413,14 @@ class AuditRoutes(AuditCase):
             self.assertEqual(store3["findings"][1]["status"], "open")
             self.assertTrue(reviewer._god_file_still_over_limit(root / "deleted_checkout", "src/Host.cs"))
 
+            store4 = {
+                "findings": [
+                    {"id": "F1", "path": "src/StillBig.cs", "line": 1, "status": "open", "title": "Spaghetti Guard (god-file): file has 826 lines (limit 800)", "history": []},
+                ]
+            }
+            self.assertTrue(reviewer._auto_resolve_cleared_guards(store4, "1234567890abcdef", (("Spaghetti Guard", sp_report, 40),), work=root, god_file_over=snap, diff_paths={"src/Other.cs"}))
+            self.assertEqual(store4["findings"][0]["status"], "resolved")
+
 
 class RustAndTauri(unittest.TestCase):
     """Rust and Tauri support across Spaghetti Guard and line splitting."""

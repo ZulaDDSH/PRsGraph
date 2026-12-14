@@ -62,6 +62,20 @@ class FeatureCompleteGuardTests(unittest.TestCase):
             rep = guard.analyze_pr("example-org/example-repo", diff, work=root)
         self.assertEqual([(v["category"], v["line"]) for v in rep["violations"]], [("unwired-code", 4)])
 
+    def test_ignores_clap_command_attr_in_rust_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            diff = _diff(
+                "crates/host/src/cli.rs",
+                "use clap::Parser;",
+                "#[derive(Parser)]",
+                '#[command(name = "host", version)]',
+                "pub struct Cli {}",
+                "pub fn parse_cli() -> Cli { Cli::parse() }",
+            )
+            rep = guard.analyze_pr("example-org/example-repo", diff, work=root)
+        self.assertEqual(rep["violations"], [])
+
     def test_ignores_tests_cfg_test_comments_and_supports_dismissal(self):
         diff = (
             _diff("tests/MenuTests.cs", "throw new NotImplementedException();")
