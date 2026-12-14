@@ -247,11 +247,11 @@ class HugePullRequest(Base):
             _, same = reviewer.backfill_diff("o/a", meta, fdiff("a.cs", 50) + png, bplan, opencode=False)
         self.assertEqual(same["nopatch"], ["x.png"])
 
-    def test_only_ignorable_allows_generated_bindings_but_not_lockfiles_or_dist(self):
+    def test_only_ignorable_allows_generated_bindings_and_lockfiles_but_not_dist(self):
         gen = fdiff("a.cs", 50) + fdiff("RadicleNative.g.cs", 5000)
         self.assertTrue(diffplan.only_ignorable(diffplan.plan(gen, 1000, 4)))
-        lock = fdiff("a.cs", 50) + fdiff("package-lock.json", 5000)
-        self.assertFalse(diffplan.only_ignorable(diffplan.plan(lock, 1000, 4)))
+        lock = fdiff("a.cs", 50) + fdiff("package-lock.json", 5000) + fdiff("Cargo.lock", 5000)
+        self.assertTrue(diffplan.only_ignorable(diffplan.plan(lock, 1000, 4)))
         dist = fdiff("a.cs", 50) + fdiff("dist/app.min.js", 5000)
         self.assertFalse(diffplan.only_ignorable(diffplan.plan(dist, 1000, 4)))
 

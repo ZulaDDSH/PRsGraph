@@ -7,6 +7,7 @@ NOISE = re.compile(
     r"|\.(g|generated|designer)\.cs$|\.pb\.go$|(^|/)(dist|node_modules)/", re.I)
 BINARY_ASSET = re.compile(r"\.(svg|png|jpe?g|gif|ico|dds|nif|ogg|wav|mp3|ttf|otf|nupkg|snupkg|dll|pdb|exe|so|dylib|lib|bin|zip|7z|wasm|pck|ba2|esm|esp|esl|hkx|tri|lip|fuz|xwm|swf)$", re.I)
 GENERATED_CODE = re.compile(r"\.(g|generated|designer)\.cs$|\.pb\.go$|\.(uid|import)$", re.I)
+LOCK_FILE = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|composer\.lock|go\.sum|Pipfile\.lock)$", re.I)
 DOCS_FILE = re.compile(r"(^|/)(docs?|documentation|wiki)/|\.(md|mdx|rst|txt|adoc)$", re.I)
 MAX_LISTED = 25
 NOPATCH = "[GitHub gave no patch for this file: it is too large or binary]"
@@ -337,10 +338,10 @@ def only_binary_assets(cov):
 
 
 def only_ignorable(cov):
-    """True when the only unreviewed files in an otherwise complete plan are binary media assets or machine-generated code bindings."""
+    """True when the only unreviewed files in an otherwise complete plan are binary media assets, lockfiles, or machine-generated code bindings."""
     return (not cov["partial"] and not cov["uncovered"]
-            and all(BINARY_ASSET.search(p) or GENERATED_CODE.search(p) for p in cov["skipped"])
-            and all(BINARY_ASSET.search(p) for p in cov["nopatch"]))
+            and all(BINARY_ASSET.search(p) or GENERATED_CODE.search(p) or LOCK_FILE.search(p) for p in cov["skipped"])
+            and all(BINARY_ASSET.search(p) or LOCK_FILE.search(p) for p in cov["nopatch"]))
 
 
 def summary(cov):
