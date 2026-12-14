@@ -415,6 +415,8 @@ class AutoReview(Base):
         with mock.patch.object(pr.findings, "stored_models", side_effect=pr.findings.Unreadable("corrupt")):
             self.assertEqual(commands.director(big, "sonnet", "high")[0], "opus", "an unreadable store falls back to the size")
         self.assertEqual(commands.director(dict(PULL, number=23), "sonnet", "high"), ("sonnet", "high"), "an unknown size counts as small")
+        with mock.patch.dict("os.environ", {"AUTO_ESCALATE_OPUS": "0"}):
+            self.assertEqual(commands.director(big, "sonnet", "medium"), ("sonnet", "medium"))
 
     def test_auto_review_queues_with_the_directors_choice(self):
         pr.update_settings({"auto_review": True})

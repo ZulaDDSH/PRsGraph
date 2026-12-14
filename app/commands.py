@@ -433,6 +433,10 @@ def changed_lines(pull):
 HIGH_RISK_RE = re.compile(r"\b(security|auth|oauth|token|secret|password|csrf|xss|sql|rce|sandbox|isolation|workflow|ci|dockerfile)\b", re.I)
 
 
+def _auto_escalate_opus():
+    return os.environ.get("AUTO_ESCALATE_OPUS", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def director(pull, model, effort):
     """(model, effort) for an automatic review when the default is Opus or Sonnet, or smart risk escalation when OpenCode is default."""
     if model in PR.OPENCODE_MODELS:
@@ -446,6 +450,8 @@ def director(pull, model, effort):
         return model, effort
     if model not in (HEAVY, LIGHT):
         return model, effort
+    if model == LIGHT and not _auto_escalate_opus():
+        return LIGHT, effort
     repo, number = pull["repo"], pull["number"]
     try:
         used = [m for m in PR.findings.stored_models(repo, number) if m in (HEAVY, LIGHT)]
