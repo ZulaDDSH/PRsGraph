@@ -1218,7 +1218,7 @@ async function saveSettingsNow() {
     await visit("#audits", root, p => { if (p.title !== "Audits") failures.push("#audits: wrong title"); });
     expect("shown", [root.hidden, button.getAttribute("aria-pressed"), doc.getElementById("tablewrap").hidden].join(), "false,true,true");
     const tabs = root.querySelectorAll(".au-tab").map(a => a.href);
-    expect("six audit tabs", tabs.join(), "#audits/radicle,#audits/doorways,#audits/fo4ide,#audits/boundaries,#audits/spaghetti,#audits/oneoff");
+    expect("seven audit tabs", tabs.join(), "#audits/radicle,#audits/doorways,#audits/fo4ide,#audits/boundaries,#audits/spaghetti,#audits/bloat,#audits/oneoff");
     doc.getElementById("histBtn").click(); await settle();
     expect("history hides audits", [root.hidden, loc.hash].join(), "true,#history");
     loc.hash = "#history/failing-ci"; await settle();
