@@ -11,7 +11,6 @@ import board
 import errorlog
 import findings
 import grading
-import opencode_direct
 from comment_format import REVIEWER, sanitize_comment, unsafe_path
 from prompts import ONE_OFF_NOT, ONE_OFF_TITLE
 

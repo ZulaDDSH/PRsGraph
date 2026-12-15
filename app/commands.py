@@ -15,7 +15,6 @@ import suggestions
 from comment_format import fit
 import diffplan
 import errorlog
-import opencode_direct
 
 KINDS = ("describe", "improve", "ask")
 LABELS = {"describe": "description", "improve": "suggestions", "ask": "answer"}

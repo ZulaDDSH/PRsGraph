@@ -16,7 +16,6 @@ import findings
 import learning
 import errorlog
 import progress
-import opencode_direct
 import zen
 
 TIMEOUT = 45

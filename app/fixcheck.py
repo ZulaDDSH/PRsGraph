@@ -13,7 +13,6 @@ import diffplan
 import errorlog
 import findings
 import grading
-import opencode_direct
 import progress
 import review_threads
 import reviewer
