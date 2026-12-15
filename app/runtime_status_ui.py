@@ -796,6 +796,7 @@ function liveCheckBadgeHtml(lc) {
   if (!lc || !lc.state) return '';
   const st = lc.state;
   const tip = esc(lc.summary || '');
+  if (st === 'stale_missing') return `<span class="badge partial" style="margin-left:6px;" title="${tip}">Stale — Merged (${lc.merged_pr_count || 0} PR)</span>`;
   if (st === 'verified_live') return `<span class="badge live" style="margin-left:6px;" title="${tip}">Verified (${lc.total_callers || 0} callers)</span>`;
   if (st === 'unwired') return `<span class="badge partial" style="margin-left:6px;" title="${tip}">Unwired (0 callers)</span>`;
   if (st === 'merged_unverified') return `<span class="badge info" style="margin-left:6px;" title="${tip}">Merged (${lc.merged_pr_count || 0} PR)</span>`;
@@ -826,7 +827,7 @@ function renderParityPage() {
   const engMissing = allRows.filter(r => r.engine === 'Missing').length;
   const radReadyEngMissing = allRows.filter(r => r.radicle === 'Full' && r.engine === 'Missing').length;
   const verifiedLiveCount = allRows.filter(r => (r.live_check || {}).state === 'verified_live').length;
-  const unwiredOrMissingProof = allRows.filter(r => ['unwired', 'missing_proof'].includes((r.live_check || {}).state)).length;
+  const unwiredOrMissingProof = allRows.filter(r => ['unwired', 'missing_proof', 'stale_missing'].includes((r.live_check || {}).state)).length;
 
   let visible = allRows;
   if (parityQuick === 'domain') visible = allRows.filter(r => r.domainId === parityDomain);
@@ -835,7 +836,7 @@ function renderParityPage() {
   else if (parityQuick === 'p0gaps') visible = allRows.filter(r => r.prio === 'P0' && r.engine !== 'Working Live');
   else if (parityQuick === 'radready') visible = allRows.filter(r => r.radicle === 'Full' && r.engine === 'Missing');
   else if (parityQuick === 'bothmissing') visible = allRows.filter(r => r.radicle === 'Missing' && r.engine === 'Missing');
-  else if (parityQuick === 'needsproof') visible = allRows.filter(r => ['unwired', 'missing_proof'].includes((r.live_check || {}).state));
+  else if (parityQuick === 'needsproof') visible = allRows.filter(r => ['unwired', 'missing_proof', 'stale_missing'].includes((r.live_check || {}).state));
   if (searchTerm) {
     visible = visible.filter(r => `${r.feature} ${r.domain} ${r.evidence}`.toLowerCase().includes(searchTerm));
   }
@@ -1368,11 +1369,9 @@ async function runLiveSync(btn) {
   const orig = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Syncing...'; }
   try {
-    const res = await apiPost({ action: 'sync_live', max_prs: 200, auto_promote: true });
+    const res = await apiPost({ action: 'sync_live', max_prs: 200, auto_promote: false });
     const rep = (res && res.sync_report) || {};
-    const liveN = (rep.promoted_live || []).length;
-    const partN = (rep.promoted_partial || []).length;
-    showToast(`Synced ${(rep.fetched_prs && (rep.fetched_prs.engine + rep.fetched_prs.radicle)) || 0} PRs (+${rep.links_added || 0} links, ${liveN} live / ${partN} partial promoted)`);
+    showToast(`Synced ${(rep.fetched_prs && (rep.fetched_prs.engine + rep.fetched_prs.radicle)) || 0} PRs (+${rep.links_added || 0} links, ${(rep.live_check_counts && rep.live_check_counts.verified_live) || 0} verified in CodeGraph)`);
   } catch (err) {
     showToast(err.message);
   } finally {

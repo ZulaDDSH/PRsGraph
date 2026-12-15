@@ -82,7 +82,7 @@ def _get(args):
 def _verify(args):
     if args.get("sync"):
         max_prs = int(args.get("max_prs") or 150)
-        auto_promote = bool(args.get("auto_promote", True))
+        auto_promote = bool(args.get("auto_promote", False))
         return runtime_status.sync_and_verify(max_prs=max(10, min(max_prs, 400)), auto_promote=auto_promote, actor=_actor(args))
     sub_id = str(args.get("subsystem_id") or "").strip()
     par_id = str(args.get("parity_id") or "").strip()
@@ -137,7 +137,7 @@ TOOLS = [
             "agent_id": AGENT_ID,
             "sync": {"type": "boolean", "description": "When true, syncs recent merged PRs from GitHub and verifies all parity rows against live CodeGraphs."},
             "max_prs": {"type": "integer", "minimum": 10, "maximum": 400, "description": "Max recent merged PRs to scan when sync=true (default 150)."},
-            "auto_promote": {"type": "boolean", "description": "When sync=true, auto-promote stale Missing/Partial rows that have merged PRs and live CodeGraph proof (default true)."},
+            "auto_promote": {"type": "boolean", "description": "When sync=true, optionally promote Missing rows with merged PRs to Partial (default false; never auto-promotes to Working Live)."},
             "subsystem_id": {"type": "string", "maxLength": 64, "description": "Subsystem id to verify against live CodeGraphs."},
             "parity_id": {"type": "string", "maxLength": 64, "description": "Parity feature row id to verify against live CodeGraphs."},
             "symbols": {"type": "array", "maxItems": 30, "items": {"type": "string", "maxLength": 120}, "description": "Optional ad-hoc symbol names to verify."},

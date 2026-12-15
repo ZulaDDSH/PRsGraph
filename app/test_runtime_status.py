@@ -995,21 +995,29 @@ class RuntimeStatusActionTests(_StoreCase):
                 return json.dumps(fake_prs).encode("utf-8")
             return b"[]"
         with mock.patch.object(pr, "gh", side_effect=fake_gh):
-            report = runtime_status.sync_and_verify(max_prs=50, auto_promote=True, actor="tester")
+            report = runtime_status.sync_and_verify(max_prs=50, actor="tester")
         self.assertTrue(report["ok"])
         self.assertEqual(report["fetched_prs"]["engine"], 2)
-        self.assertIn("d6-10 (#3433)", report["promoted_live"])
-        self.assertIn("d6-11 (#3575)", report["promoted_partial"])
+        self.assertEqual(report["promoted_live"], [])
+        self.assertEqual(report["promoted_partial"], [])
         d6 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d6")
         rows = {r["id"]: r for r in d6["rows"]}
-        self.assertEqual(rows["d6-10"]["engine"], "Working Live")
-        self.assertEqual(rows["d6-10"]["live_check"]["state"], "verified_live")
+        self.assertEqual(rows["d6-10"]["engine"], "Missing")
+        self.assertEqual(rows["d6-10"]["live_check"]["state"], "stale_missing")
         self.assertEqual(rows["d6-10"]["live_check"]["total_callers"], 1)
         self.assertEqual(rows["d6-10"]["merged_prs"][0]["number"], 3433)
-        self.assertEqual(rows["d6-11"]["engine"], "Partial")
-        self.assertEqual(rows["d6-11"]["live_check"]["state"], "unwired")
+        self.assertEqual(rows["d6-11"]["engine"], "Missing")
+        self.assertEqual(rows["d6-11"]["live_check"]["state"], "stale_missing")
         self.assertEqual(rows["d6-12"]["engine"], "Working Live")
         self.assertEqual(rows["d6-12"]["live_check"]["state"], "missing_proof")
+
+        with mock.patch.object(pr, "gh", side_effect=fake_gh):
+            report2 = runtime_status.sync_and_verify(max_prs=50, auto_promote=True, actor="tester")
+        self.assertEqual(report2["promoted_live"], [])
+        self.assertIn("d6-10 (#3433)", report2["promoted_partial"])
+        d6 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d6")
+        rows = {r["id"]: r for r in d6["rows"]}
+        self.assertEqual(rows["d6-10"]["engine"], "Partial")
 
     def test_on_pr_merged_updates_row_and_ignores_unmerged_or_other_repo(self):
         self.act("add_parity_domain", id="d1", name="Core")
@@ -1023,7 +1031,8 @@ class RuntimeStatusActionTests(_StoreCase):
         self.assertEqual(res["matched_rows"], ["d1-9"])
         d1 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d1")
         row = d1["rows"][0]
-        self.assertEqual(row["engine"], "Partial")
+        self.assertEqual(row["engine"], "Missing")
+        self.assertEqual(row["live_check"]["state"], "stale_missing")
         self.assertEqual(row["merged_prs"][0]["number"], 3604)
 
 

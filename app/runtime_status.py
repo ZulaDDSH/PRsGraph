@@ -853,7 +853,7 @@ def _verify_rows_against_graphs(data, target_rows=None):
     rad_db_path, rad_sha = _find_graph_for_repo(rad_repo)
     rows = target_rows if target_rows is not None else [r for d in data.get("parity_domains", []) for r in d.get("rows", [])]
     now = _now_iso()
-    stats = {"verified_live": 0, "unwired": 0, "merged_unverified": 0, "missing_proof": 0, "unverified": 0}
+    stats = {"verified_live": 0, "unwired": 0, "stale_missing": 0, "merged_unverified": 0, "missing_proof": 0, "unverified": 0}
     eng_db = cgs.open_graph(eng_db_path) if eng_db_path else None
     rad_db = cgs.open_graph(rad_db_path) if rad_db_path else None
     try:
@@ -873,7 +873,10 @@ def _verify_rows_against_graphs(data, target_rows=None):
                 v_paths += rv_paths
                 callers += r_callers
             pr_cnt = len(row.get("merged_prs") or [])
-            if v_syms > 0 and callers > 0:
+            if row.get("engine") == "Missing" and pr_cnt > 0:
+                state = "stale_missing"
+                summary = f"Marked Missing but {pr_cnt} merged PR(s) linked ({v_syms} symbol(s), {callers} caller(s))"
+            elif v_syms > 0 and callers > 0:
                 state = "verified_live"
                 summary = f"Verified live ({v_syms} symbol(s), {callers} caller(s))"
             elif (v_syms > 0 or v_paths > 0) and callers == 0:
@@ -907,39 +910,26 @@ def _verify_rows_against_graphs(data, target_rows=None):
 
 
 def _auto_promote_rows(rows):
-    promoted_live = []
     promoted_partial = []
     for row in rows:
         prs = row.get("merged_prs") or []
         if not prs:
             continue
-        lc = row.get("live_check") or {}
         cur = row.get("engine") or "Missing"
+        if cur != "Missing":
+            continue
         top_pr = prs[0]
         pr_tag = f"#{top_pr['number']}"
-        has_id_match = any(p.get("matched_by") == "id" for p in prs)
-        if cur == "Missing":
-            if lc.get("state") == "verified_live":
-                row["engine"] = "Working Live"
-                promoted_live.append(f"{row.get('id')} ({pr_tag})")
-            else:
-                row["engine"] = "Partial"
-                promoted_partial.append(f"{row.get('id')} ({pr_tag})")
-            ev = str(row.get("evidence") or "").strip()
-            if pr_tag not in ev:
-                note = f"Merged PR {pr_tag}: {top_pr.get('title', '')[:90]}."
-                row["evidence"] = (f"{ev} {note}".strip() if ev else note)[:1500]
-        elif cur == "Partial" and has_id_match and lc.get("state") == "verified_live" and int(lc.get("total_callers") or 0) >= 2:
-            row["engine"] = "Working Live"
-            promoted_live.append(f"{row.get('id')} ({pr_tag})")
-            ev = str(row.get("evidence") or "").strip()
-            if pr_tag not in ev:
-                note = f"Merged PR {pr_tag}: {top_pr.get('title', '')[:90]}."
-                row["evidence"] = (f"{ev} {note}".strip() if ev else note)[:1500]
-    return promoted_live, promoted_partial
+        row["engine"] = "Partial"
+        promoted_partial.append(f"{row.get('id')} ({pr_tag})")
+        ev = str(row.get("evidence") or "").strip()
+        if pr_tag not in ev:
+            note = f"Merged PR {pr_tag}: {top_pr.get('title', '')[:90]}."
+            row["evidence"] = (f"{ev} {note}".strip() if ev else note)[:1500]
+    return [], promoted_partial
 
 
-def sync_and_verify(max_prs=150, auto_promote=True, actor="auto-sync"):
+def sync_and_verify(max_prs=150, auto_promote=False, actor="auto-sync"):
     """Sync merged PRs from configured repos and verify all parity rows against live CodeGraphs."""
     data_snap = get_state()
     meta_snap = data_snap.get("meta") or {}
@@ -1022,9 +1012,7 @@ def on_pr_merged(repo, pr_obj, actor="github-webhook"):
             touched_rows.append(row)
         if touched_rows:
             _verify_rows_against_graphs(data, target_rows=touched_rows)
-            promoted_live, promoted_partial = _auto_promote_rows(touched_rows)
-        else:
-            promoted_live, promoted_partial = [], []
+        promoted_live, promoted_partial = [], []
         meta["last_sync_at"] = _now_iso()
         _record(data, actor, "pr_merged_sync", f"#{entry['number']}", f"{entry['title'][:100]} ({len(touched_rows)} row(s) matched)")
         _save_unlocked(data)
