@@ -127,7 +127,7 @@ class NoOpenCodeModels(Base):
 # A value other than the default for every setting on the Settings page, and on the Learning page.
 CHANGED = {"default_effort": "high", "auto_post": False, "verify": False, "auto_review": True, "auto_review_merged": True, "skip_draft_auto_review": True, "high_risk_claude": True, "enforce_draft": True, "auto_commit_suggestions": True, "inline_suggestions": False,
            "followup_min_severity": "high", "edit_comment_in_place": True, "comment_style": "separate", "opencode_checker": "opus", "check_min_severity": "low", "check_strictness": "lenient", "audit_every": 10,
-           "claude_cap": 100_000, "default_reviewer": "claude", "opencode_model": "oc_glm_5", "meta_model": "ember_1_1", "claude_model": "haiku", "ready_status": False,
+           "claude_cap": 100_000, "default_reviewer": "claude", "opencode_model": "oc_glm_5", "helper_model": "oc_glm_5", "meta_model": "ember_1_1", "claude_model": "haiku", "ready_status": False,
            "ready_allows": "low"}
 LEARNING_CHANGED = {"approval": True, "votes": 5, "block": True, "block_severity": "medium", "publish": True, "local_filter": True, "share_learning": True}
 
@@ -178,7 +178,7 @@ class EverySettingIsRead(Base):
 # Every option the Settings page and the Learning page offer, per setting. test_every_option_is_offered ties these lists to the server's own
 # lists (which the page draws its buttons from) and to the values in the rendered dashboard, so a new option cannot be added without a test here.
 BOOL = (False, True)
-SETTING_OPTIONS = {"default_reviewer": ("opencode", "meta", "claude"), "opencode_model": tuple(OC), "meta_model": tuple(pr.META_MODELS), "claude_model": ("sonnet", "opus", "haiku"),
+SETTING_OPTIONS = {"default_reviewer": ("opencode", "meta", "claude"), "opencode_model": tuple(OC), "helper_model": ("",) + tuple(OC), "meta_model": tuple(pr.META_MODELS), "claude_model": ("sonnet", "opus", "haiku"),
                    "default_effort": ("low", "medium", "high"), "verify": BOOL, "opencode_checker": ("sonnet", "opus"), "check_min_severity": ("high", "medium", "low"), "check_strictness": ("strict", "lenient"),
                    "audit_every": (0, 5, 10, 20), "claude_cap": (0, 25_000, 50_000, 100_000, 250_000), "auto_post": BOOL, "inline_suggestions": BOOL,
                    "edit_comment_in_place": BOOL, "comment_style": ("board", "separate"), "followup_min_severity": ("high", "medium", "low"), "auto_review": BOOL, "auto_review_merged": BOOL, "skip_draft_auto_review": BOOL, "high_risk_claude": BOOL, "enforce_draft": BOOL, "auto_commit_suggestions": BOOL,
