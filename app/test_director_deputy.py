@@ -1776,6 +1776,30 @@ class ChatImageTests(_DeputyBase):
         st["channel_last_reply"] = {}
         self._handle(self._image_msg("and this?"), st).assert_not_called()
 
+    def test_gather_pr_context_matches_repo_shorthand_skips_non_pr_refs_and_uses_enriched_state(self):
+        raw_prs = [
+            {"repo": "example-org/Example-Engine", "number": 4009, "title": "Fix HUD", "draft": False, "author": "alice", "base": "main", "sha": "c0ff38ec123456"},
+            {"repo": "example-org/Example-Engine", "number": 4010, "title": "Fix Audio", "draft": False, "author": "bob", "base": "main", "sha": "f2bfa79e654321"},
+            {"repo": "example-org/ExampleTools", "number": 2330, "title": "ABI tweak", "draft": False, "author": "carol", "base": "main", "sha": "998877665544"},
+        ]
+        enriched_rows = [
+            dict(raw_prs[0], checks="success", reviews=[{"model": "sonnet", "state": "done"}], not_ready=[]),
+            dict(raw_prs[1], checks="success", reviews=[{"model": "ember_1_1", "state": "done"}], not_ready=["ci_pending"]),
+        ]
+        with mock.patch.dict(pr.PRS, {"data": raw_prs}), mock.patch.dict(pr.ENRICHED, {"rows": enriched_rows}):
+            ctx = director_deputy._gather_pr_context(
+                pr,
+                ["re #1651 #1652 #1653 #1654 please check EE#4009, EE#4010, and ET#2330"],
+            )
+        self.assertIn("PR Example-Engine#4009", ctx)
+        self.assertIn("head=c0ff38ec12", ctx)
+        self.assertIn("ci=success", ctx)
+        self.assertIn("reviews=[sonnet:done]", ctx)
+        self.assertIn("PR Example-Engine#4010", ctx)
+        self.assertIn("head=f2bfa79e65", ctx)
+        self.assertIn("not_ready=[ci_pending]", ctx)
+        self.assertIn("PR ExampleTools#2330", ctx)
+
 
 if __name__ == "__main__":
     unittest.main()

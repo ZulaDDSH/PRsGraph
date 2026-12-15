@@ -532,22 +532,63 @@ def _short_repo(repo):
     return r.split("/", 1)[1] if "/" in r else r
 
 
+def _repo_aliases(pr_repo):
+    short = _short_repo(pr_repo)
+    aliases = {str(pr_repo or "").lower(), short.lower()}
+    parts = [p for p in re.split(r"[-_]+", short) if p]
+    if len(parts) >= 2:
+        aliases.add("".join(p[0].lower() for p in parts))
+    camel = re.findall(r"[A-Z][a-z0-9]*|[a-z0-9]+", short)
+    if len(camel) >= 2:
+        aliases.add("".join(p[0].lower() for p in camel))
+    return aliases
+
+
+def _repo_hint_matches(repo_hint, pr_repo):
+    if not repo_hint:
+        return True
+    return repo_hint.lower() in _repo_aliases(pr_repo)
+
+
+def _format_reviews(revs):
+    if isinstance(revs, list):
+        return [f"{r.get('model')}:{r.get('state') or r.get('status')}" for r in revs if isinstance(r, dict) and r.get("model")]
+    if isinstance(revs, dict):
+        return [f"{m}:{v.get('status') or v.get('state')}" for m, v in revs.items() if isinstance(v, dict)]
+    return []
+
+
 def _gather_pr_context(pr_mod, texts):
     with pr_mod.PRS_CONFIG_LOCK:
         prs = list(pr_mod.PRS.get("data") or ())
+    if not prs and hasattr(pr_mod, "open_prs"):
+        try:
+            prs = list(pr_mod.open_prs() or ())
+        except Exception:
+            prs = []
+    enriched_map = {}
+    if hasattr(pr_mod, "ENRICHED") and hasattr(pr_mod, "ENRICH_DATA_LOCK"):
+        try:
+            with pr_mod.ENRICH_DATA_LOCK:
+                for row in pr_mod.ENRICHED.get("rows") or ():
+                    if isinstance(row, dict) and row.get("repo") and row.get("number"):
+                        enriched_map[(str(row["repo"]), int(row["number"]))] = dict(row)
+        except Exception:
+            enriched_map = {}
     with pr_mod.RUN_LOCK:
         running = [dict(v) for v in pr_mod.RUNNING.values() if isinstance(v, dict)]
         queued = [dict(v) for v in pr_mod.QUEUE if isinstance(v, dict)]
 
-    # Find any referenced PR numbers
     refs = []
-    seen_nums = set()
+    seen_refs = set()
     for t in texts:
         for m in PR_REF_RE.finditer(str(t or "")):
+            repo_hint = m.group("repo") or ""
             num = int(m.group("num"))
-            if num not in seen_nums:
-                seen_nums.add(num)
-                refs.append((m.group("repo") or "", num))
+            key = (repo_hint.lower(), num)
+            if key not in seen_refs:
+                seen_refs.add(key)
+                refs.append((repo_hint, num))
 
     lines = [
         f"Open PRs tracked: {len(prs)} ({sum(1 for p in prs if not p.get('draft'))} ready, {sum(1 for p in prs if p.get('draft'))} draft). "
@@ -556,21 +597,44 @@ def _gather_pr_context(pr_mod, texts):
     if running:
         lines.append("Running now: " + ", ".join(f"{_short_repo(r.get('repo'))}#{r.get('number')} ({r.get('model')})" for r in running[:6]))
 
-    # Detailed info for referenced PRs (up to 4)
-    for repo_hint, num in refs[:4]:
-        for p in prs:
-            if int(p.get("number") or 0) != num:
-                continue
+    shown = set()
+    for repo_hint, num in refs:
+        if len(shown) >= 4:
+            break
+        candidates = [p for p in prs if int(p.get("number") or 0) == num]
+        if not candidates:
+            continue
+        matched = [p for p in candidates if _repo_hint_matches(repo_hint, str(p.get("repo") or ""))]
+        if not matched and len(candidates) == 1 and repo_hint.lower() in ("pr", "re", "pull"):
+            matched = candidates
+        for p in matched:
             pr_repo = str(p.get("repo") or "")
-            if repo_hint and repo_hint.lower() not in (pr_repo.lower(), _short_repo(pr_repo).lower()):
+            if (pr_repo, num) in shown:
                 continue
-            ci = p.get("ci") if isinstance(p.get("ci"), dict) else {}
-            ci_state = ci.get("state") or ("stacked-no-ci" if p.get("stacked") else "unknown")
-            revs = p.get("reviews") if isinstance(p.get("reviews"), dict) else {}
-            rev_bits = [f"{m}:{v.get('status') or v.get('state')}" for m, v in revs.items() if isinstance(v, dict)]
+            shown.add((pr_repo, num))
+            ep = enriched_map.get((pr_repo, num)) or {}
+            sha = str(ep.get("sha") or p.get("sha") or "")
+            ci_state = ep.get("checks") or ""
+            if not ci_state and sha and hasattr(pr_mod, "CHECKS"):
+                hit = pr_mod.CHECKS.get((pr_repo, sha))
+                if isinstance(hit, tuple) and len(hit) >= 2 and hit[1]:
+                    ci_state = str(hit[1])
+            if not ci_state:
+                ci = p.get("ci") if isinstance(p.get("ci"), dict) else {}
+                ci_state = ci.get("state") or ("stacked-no-ci" if p.get("stacked") else "unknown")
+            rev_bits = _format_reviews(ep.get("reviews")) or _format_reviews(p.get("reviews"))
+            if not rev_bits and hasattr(pr_mod, "review_fields") and pr_repo and sha:
+                try:
+                    rf = pr_mod.review_fields(p)
+                    rev_bits = _format_reviews(rf.get("reviews"))
+                except Exception:
+                    pass
+            not_ready = ep.get("not_ready") if isinstance(ep.get("not_ready"), list) else []
+            sha_part = f", head={sha[:10]}" if sha else ""
+            nr_part = f", not_ready=[{', '.join(str(x) for x in not_ready[:4])}]" if not_ready else ""
             lines.append(
-                f"PR {_short_repo(pr_repo)}#{num}: title={p.get('title')!r}, draft={bool(p.get('draft'))}, "
-                f"author={p.get('author')}, base={p.get('base')}, ci={ci_state}, reviews=[{', '.join(rev_bits)}]"
+                f"PR {_short_repo(pr_repo)}#{num}: title={p.get('title')!r}, draft={bool(p.get('draft'))}{sha_part}, "
+                f"author={p.get('author')}, base={p.get('base')}, ci={ci_state}, reviews=[{', '.join(rev_bits)}]{nr_part}"
             )
             try:
                 open_f = []
