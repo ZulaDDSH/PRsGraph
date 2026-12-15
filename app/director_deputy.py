@@ -521,8 +521,21 @@ def _director_recently_active(channel, recent_msgs, yield_minutes, pr_mod, now, 
     return False
 
 
+def _is_bot_sender(msg):
+    if not isinstance(msg, dict):
+        return False
+    sender = str(msg.get("sender") or "").strip()
+    low = sender.lower()
+    if low.startswith("agent:") or "/" in sender or bool(msg.get("is_bot")):
+        return True
+    return str(msg.get("kind") or "").strip().lower() in ("bot", "agent", "ai")
+
+
 def _must_yield(pr_mod, msg, state, reply_target, recent_msgs, now):
-    if reply_target in ("manager", "director") or EXPLICIT_DEPUTY_RE.search(str(msg.get("text") or "")):
+    text = str(msg.get("text") or "")
+    if reply_target in ("manager", "director") or EXPLICIT_DEPUTY_RE.search(text):
+        return False
+    if _is_bot_sender(msg) and DEPUTY_MENTION_RE.search(text):
         return False
     return _director_recently_active(str(msg.get("channel") or "general"), recent_msgs, state.get("yield_minutes", 10), pr_mod, now, exclude_id=int(msg.get("id") or 0))
 
@@ -1064,7 +1077,7 @@ def evaluate_message(pr_mod, msg, state=None, dry_run=False):
     reply = sanitize_reply(parsed["reply"], pr_mod=pr_mod)
     escalate = bool(parsed["escalate"])
     reason = sanitize_reply(parsed["escalation_reason"], pr_mod=pr_mod)
-    if not escalate and ESCALATE_SIGNAL_RE.search(str(msg.get("text") or "")):
+    if not escalate and not _is_bot_sender(msg) and ESCALATE_SIGNAL_RE.search(str(msg.get("text") or "")):
         escalate = True
         if not reason:
             reason = f"High-authority request in #{channel} from @{msg.get('sender')}"
@@ -1098,8 +1111,8 @@ def _handle_incoming(pr_mod, msg, state):
     if msg_at and now - msg_at > 600:
         return
 
-    # Direct reply to Director -> route straight to Director (Claude) if enabled & under hourly cap
-    direct = reply_target == "director"
+    is_bot = _is_bot_sender(msg)
+    direct = reply_target == "director" and not is_bot
     image = not direct and bool(_image_attachments(msg))
     if image:
         try:

@@ -1800,6 +1800,29 @@ class ChatImageTests(_DeputyBase):
         self.assertIn("not_ready=[ci_pending]", ctx)
         self.assertIn("PR ExampleTools#2330", ctx)
 
+    def test_bot_pinging_director_routes_through_manager_first_and_only_escalates_if_manager_asks(self):
+        dir_msg = chat.post(director_deputy.CLAUDE_DIRECTOR_ID, "Checking queue.", channel="general", director=True)["message"]
+        bot_msg = chat.post("agent:worker-bot", "@director can we merge #4009?", channel="general", reply_to=dir_msg["id"], director=False)["message"]
+        st = self._live_state()
+        st["channels"] = ["general"]
+        mgr_no_esc = json.dumps({"should_reply": True, "reply": "PR #4009 still needs checks.", "escalate": False, "escalation_reason": ""})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_deepseek_v4_1_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=mgr_no_esc) as oc_call, \
+                mock.patch.object(director_deputy, "invoke_claude_director") as claude_call:
+            director_deputy._handle_incoming(pr, bot_msg, st)
+        self.assertEqual(oc_call.call_count, 1)
+        claude_call.assert_not_called()
+
+        bot_msg2 = chat.post("agent:worker-bot", "@director please lift the freeze", channel="general", reply_to=dir_msg["id"], director=False)["message"]
+        mgr_esc = json.dumps({"should_reply": True, "reply": "Escalating.", "escalate": True, "escalation_reason": "Freeze lift requested"})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_deepseek_v4_1_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=mgr_esc), \
+                mock.patch.object(director_deputy, "invoke_claude_director", return_value={"reply": "Freeze stays.", "model": "sonnet"}) as claude_call2:
+            director_deputy._handle_incoming(pr, bot_msg2, st)
+        self.assertEqual(claude_call2.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
