@@ -767,7 +767,7 @@ def invoke_claude_director(pr_mod, msg, state, escalation_reason="", recent_msgs
         except Exception:
             recent_msgs = []
     if pr_ctx is None:
-        pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in recent_msgs[-3:]])
+        pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in reversed(recent_msgs[-10:])])
     if rules_ctx is None:
         rules_ctx = _gather_rules_and_tasks()
     training_ctx = format_training_block("claude")
@@ -1040,7 +1040,7 @@ def evaluate_message(pr_mod, msg, state=None, dry_run=False):
     recent_lines = []
     for m in recent_msgs[-10:]:
         recent_lines.append(f"[{m.get('id')}] {m.get('sender')}: {str(m.get('text') or '')[:300]}")
-    pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in recent_msgs[-3:]])
+    pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in reversed(recent_msgs[-10:])])
     rules_ctx = _gather_rules_and_tasks()
     training_ctx = format_training_block("deputy")
     mgr_brief = str(st.get("manager_brief") or "").strip()
