@@ -116,8 +116,8 @@ def handle_run(body):
     saved = PR.load_settings()
     default_m = saved["default_model"]
     if not body.get("model") and body.get("kind") in OFFLOAD_KINDS and PR.configured().get("opencode"):
-        oc = saved.get("opencode_model")
-        if oc and oc in opencode_direct.auto(PR.OPENCODE_MODELS):
+        oc = PR.helper_opencode_model(saved)
+        if oc:
             default_m = oc
     body = dict(body, model=body.get("model") or default_m)
     effort = body.get("effort") or saved["default_effort"]
@@ -496,8 +496,8 @@ def director(pull, model, effort):
     if pick is None:
         title = str(pull.get("title") or "")
         if DOCS_ONLY_TITLE_RE.match(title) and not HIGH_RISK_RE.search(title) and PR.configured().get("opencode"):
-            oc = PR.load_settings().get("opencode_model")
-            if oc and oc in opencode_direct.auto(PR.OPENCODE_MODELS):
+            oc = PR.helper_opencode_model()
+            if oc:
                 return oc, "medium"
         seen = PR.DETAILS.get((repo, number, pull["sha"])) or {}
         lines = (seen.get("additions") or 0) + (seen.get("deletions") or 0)

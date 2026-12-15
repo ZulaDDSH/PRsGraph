@@ -226,6 +226,7 @@ REVIEWER_KINDS = ("opencode", "meta", "claude")
 COMMENT_STYLES = ("board", "separate")
 # The reviewer picks (reviewer_picks). default_model follows from them and is still accepted when saved.
 PICK_VALID = {"default_reviewer": lambda v: v in REVIEWER_KINDS and (v in ("claude", "meta") or bool(OPENCODE_MODELS)), "opencode_model": lambda v: v in OPENCODE_MODELS,
+              "helper_model": lambda v: v == "" or v in OPENCODE_MODELS,
               "meta_model": lambda v: v in META_MODELS, "claude_model": lambda v: v in CLAUDE_MODELS}
 MARKER = "<!-- pr-review -->"
 MAX_DIFF = 180_000
@@ -808,8 +809,18 @@ def reviewer_picks(raw):
         who = "claude"
     if who == "meta" and not mt:
         who = "claude"
-    return {"default_reviewer": who, "opencode_model": oc, "meta_model": mt, "claude_model": cl,
+    hlp = raw.get("helper_model") if raw.get("helper_model") in OPENCODE_MODELS else ""
+    return {"default_reviewer": who, "opencode_model": oc, "helper_model": hlp, "meta_model": mt, "claude_model": cl,
             "default_model": oc if who == "opencode" else mt if who == "meta" else cl}
+
+
+def helper_opencode_model(saved=None):
+    s = saved if isinstance(saved, dict) else load_settings()
+    allowed = opencode_direct.auto(OPENCODE_MODELS)
+    for key in (s.get("helper_model"), s.get("opencode_model")):
+        if key and key in allowed:
+            return key
+    return ""
 
 
 def load_settings():
