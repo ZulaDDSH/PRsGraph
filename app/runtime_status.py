@@ -4,6 +4,7 @@ import html as _html
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -21,6 +22,18 @@ SLUG_RE = re.compile(r"[^a-z0-9-]+")
 CODE_TOKEN_RE = re.compile(r"(?:`([^`\n]{2,120})`|<code>([^<]{2,120})</code>)")
 FILE_PATH_RE = re.compile(r"\b(?:opencw|launcher|radicle|src|include|modules|tools|scripts)/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+\b")
 PASCAL_RE = re.compile(r"\b[A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-90-9]+)+\b")
+PARITY_ID_RE = re.compile(r"\b(d\d{1,2}-\d{1,2})\b", re.I)
+PR_SYNC_STOPWORDS = frozenset({
+    "with", "from", "into", "that", "this", "when", "then", "than", "also", "only", "over", "under",
+    "system", "systems", "engine", "runtime", "support", "full", "mode", "data", "core", "base",
+    "game", "world", "file", "files", "load", "loading", "save", "state", "menu", "basic", "real",
+    "live", "wire", "wired", "wiring", "work", "working", "check", "test", "tests", "fix", "fixes",
+    "add", "added", "update", "updated", "parity", "feature", "features", "fallout", "radicle",
+    "godot", "native", "bridge", "host", "manager", "service", "controller", "handler", "provider",
+    "record", "records", "object", "objects", "player", "actor", "actors", "effect", "effects",
+    "value", "values", "type", "types", "level", "items", "item", "list", "view", "screen", "panel",
+})
+MAX_MERGED_PRS_PER_ROW = 8
 MAX_CHANGELOG = 60
 GRAPHS_TTL = 60
 _GRAPHS_CACHE = {}
@@ -120,6 +133,7 @@ def _normalize(data):
                 if isinstance(r, dict):
                     r.setdefault("id", f"{d.get('id', 'dom')}-{idx + 1}")
                     r.setdefault("code_refs", [])
+                    r.setdefault("merged_prs", [])
                     if "evidence" in r:
                         r["evidence"] = _html_to_md(r["evidence"])
     data.setdefault("active_work", {})
@@ -355,6 +369,10 @@ def summary_stats(data):
     rad_full = sum(1 for r in rad_app if r.get("radicle") == "Full")
     rad_partial = sum(1 for r in rad_app if r.get("radicle") == "Partial")
     rad_missing = sum(1 for r in rad_app if r.get("radicle") == "Missing")
+    verified_live = sum(1 for r in rows if (r.get("live_check") or {}).get("state") == "verified_live")
+    unwired = sum(1 for r in rows if (r.get("live_check") or {}).get("state") == "unwired")
+    missing_proof = sum(1 for r in rows if (r.get("live_check") or {}).get("state") == "missing_proof")
+    merged_linked = sum(1 for r in rows if r.get("merged_prs"))
     return {
         "subsystems_total": len(subs),
         "subsystems_live": sum(1 for s in subs if s.get("status") == "live"),
@@ -370,6 +388,10 @@ def summary_stats(data):
         "radicle_partial": rad_partial,
         "radicle_missing": rad_missing,
         "radicle_score_pct": round(((rad_full + rad_partial * 0.5) / len(rad_app)) * 100) if rad_app else 0,
+        "verified_live": verified_live,
+        "unwired": unwired,
+        "missing_proof": missing_proof,
+        "merged_linked": merged_linked,
     }
 
 
@@ -659,6 +681,363 @@ def verify_code_proof(subsystem_id="", parity_id="", symbols=None, paths=None):
         "paths": path_list,
         "code_refs": verified_refs,
     }
+
+
+def _row_keywords(row):
+    words = []
+    seen = set()
+    for raw in re.findall(r"[A-Za-z0-9]{4,}", str(row.get("feature") or "")):
+        w = raw.lower()
+        if w not in PR_SYNC_STOPWORDS and w not in seen:
+            seen.add(w)
+            words.append(w)
+    syms = []
+    seen_s = set()
+    for s in PASCAL_RE.findall(str(row.get("evidence") or "")):
+        if len(s) >= 6 and s.lower() not in seen_s:
+            seen_s.add(s.lower())
+            syms.append(s.lower())
+    for ref in row.get("code_refs") or []:
+        s = str((ref or {}).get("symbol") or "").strip()
+        if len(s) >= 6 and s.lower() not in seen_s:
+            seen_s.add(s.lower())
+            syms.append(s.lower())
+    return words, syms
+
+
+def _normalize_pr_entry(repo, raw):
+    num = raw.get("number")
+    if not num:
+        return None
+    title = str(raw.get("title") or "").strip()[:200]
+    body = str(raw.get("body") or "").strip()[:800]
+    merged_at = str(raw.get("merged_at") or "").strip()
+    sha = str(raw.get("merge_commit_sha") or ((raw.get("head") or {}).get("sha")) or "").strip()[:40]
+    url = str(raw.get("html_url") or f"https://github.com/{repo}/pull/{num}").strip()
+    return {"number": int(num), "title": title, "body": body, "sha": sha, "merged_at": merged_at, "url": url, "repo": repo}
+
+
+def _fetch_merged_prs(repo, max_prs=150):
+    pr = _pr()
+    if pr is None or not repo or "/" not in repo:
+        return []
+    merged = []
+    max_pages = max(1, min(6, (int(max_prs) + 99) // 100 + 1))
+    for page in range(1, max_pages + 1):
+        try:
+            items = pr.gh(f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}")
+        except Exception as exc:
+            errorlog.report("server", f"Failed to fetch merged PRs for {repo}", exc)
+            break
+        if not isinstance(items, list) or not items:
+            break
+        for raw in items:
+            if not isinstance(raw, dict) or not raw.get("merged_at"):
+                continue
+            entry = _normalize_pr_entry(repo, raw)
+            if entry:
+                merged.append(entry)
+                if len(merged) >= max_prs:
+                    return merged
+        if len(items) < 100:
+            break
+    return merged
+
+
+def _match_pr_to_rows(pr_item, rows_with_kw):
+    title = str(pr_item.get("title") or "")
+    body = str(pr_item.get("body") or "")
+    title_ids = {m.lower() for m in PARITY_ID_RE.findall(title)}
+    body_ids = {m.lower() for m in PARITY_ID_RE.findall(body)}
+    explicit_ids = title_ids | body_ids
+    matched = []
+    if explicit_ids:
+        for row, _kw, _syms in rows_with_kw:
+            if str(row.get("id") or "").lower() in explicit_ids:
+                matched.append((row, "id"))
+        if matched:
+            return matched
+    title_lower = title.lower()
+    title_words = set(re.findall(r"[a-z0-9]{4,}", title_lower))
+    for row, words, syms in rows_with_kw:
+        if any(s in title_lower for s in syms):
+            matched.append((row, "symbol"))
+            continue
+        if len(words) >= 2:
+            hits = sum(1 for w in words if w in title_words)
+            needed = 2 if len(words) >= 2 else 1
+            if hits >= needed:
+                matched.append((row, "keyword"))
+        elif len(words) == 1 and len(words[0]) >= 6 and words[0] in title_words:
+            matched.append((row, "keyword"))
+    return matched
+
+
+def _attach_merged_pr(row, pr_item, matched_by):
+    prs = row.setdefault("merged_prs", [])
+    compact = {
+        "number": pr_item["number"],
+        "title": pr_item["title"],
+        "sha": pr_item["sha"],
+        "merged_at": pr_item["merged_at"],
+        "url": pr_item["url"],
+        "repo": pr_item["repo"],
+        "matched_by": matched_by,
+    }
+    for idx, existing in enumerate(prs):
+        if existing.get("number") == compact["number"] and str(existing.get("repo") or "").lower() == compact["repo"].lower():
+            if matched_by == "id" and existing.get("matched_by") != "id":
+                prs[idx] = compact
+                return True
+            return False
+    prs.insert(0, compact)
+    prs.sort(key=lambda x: str(x.get("merged_at") or ""), reverse=True)
+    del prs[MAX_MERGED_PRS_PER_ROW:]
+    return True
+
+
+def _query_one_row_on_db(db, syms, pths, refs):
+    v_syms = 0
+    v_paths = 0
+    callers = 0
+    seen_nodes = set()
+    for sym in syms:
+        row = db.execute(
+            "SELECT id FROM nodes WHERE lower(name)=lower(?) ORDER BY CASE kind WHEN 'class' THEN 0 WHEN 'struct' THEN 1 WHEN 'interface' THEN 2 ELSE 3 END, start_line LIMIT 1",
+            (sym,),
+        ).fetchone()
+        if not row:
+            row = db.execute(
+                "SELECT id FROM nodes WHERE instr(lower(name), lower(?)) > 0 ORDER BY length(name), start_line LIMIT 1",
+                (sym,),
+            ).fetchone()
+        if row:
+            v_syms += 1
+            if row[0] not in seen_nodes:
+                seen_nodes.add(row[0])
+                callers += db.execute("SELECT COUNT(*) FROM edges WHERE target=?", (row[0],)).fetchone()[0]
+    for p in pths:
+        cp = str(p or "").strip().strip("/")
+        if not cp:
+            continue
+        cnt = db.execute(
+            "SELECT 1 FROM nodes WHERE lower(ltrim(file_path, '/'))=lower(?) OR lower(ltrim(file_path, '/')) LIKE ? LIMIT 1",
+            (cp, cp.lower() + "/%"),
+        ).fetchone()
+        if cnt:
+            v_paths += 1
+    for ref in refs:
+        r_sym = str((ref or {}).get("symbol") or "").strip()
+        r_path = str((ref or {}).get("path") or "").lstrip("/")
+        if r_sym:
+            row = db.execute("SELECT id FROM nodes WHERE lower(name)=lower(?) LIMIT 1", (r_sym,)).fetchone()
+            if row:
+                v_syms += 1
+                if row[0] not in seen_nodes:
+                    seen_nodes.add(row[0])
+                    callers += db.execute("SELECT COUNT(*) FROM edges WHERE target=?", (row[0],)).fetchone()[0]
+        elif r_path:
+            row = db.execute("SELECT id FROM nodes WHERE lower(file_path)=lower(?) LIMIT 1", (r_path,)).fetchone()
+            if row:
+                v_paths += 1
+    return v_syms, v_paths, callers
+
+
+def _verify_rows_against_graphs(data, target_rows=None):
+    import codegraph_store as cgs
+    meta = data.get("meta") or {}
+    eng_repo = meta.get("engine_repo") or "example-org/example-repo"
+    rad_repo = meta.get("radicle_repo") or "example-org/example-tools"
+    eng_db_path, eng_sha = _find_graph_for_repo(eng_repo)
+    rad_db_path, rad_sha = _find_graph_for_repo(rad_repo)
+    rows = target_rows if target_rows is not None else [r for d in data.get("parity_domains", []) for r in d.get("rows", [])]
+    now = _now_iso()
+    stats = {"verified_live": 0, "unwired": 0, "merged_unverified": 0, "missing_proof": 0, "unverified": 0}
+    eng_db = cgs.open_graph(eng_db_path) if eng_db_path else None
+    rad_db = cgs.open_graph(rad_db_path) if rad_db_path else None
+    try:
+        for row in rows:
+            ext_syms, ext_paths = _extract_tokens(row.get("evidence") or "")
+            for pr_item in row.get("merged_prs") or []:
+                for tok in PASCAL_RE.findall(str(pr_item.get("title") or "")):
+                    if tok not in ext_syms:
+                        ext_syms.append(tok)
+            refs = list(row.get("code_refs") or [])
+            v_syms, v_paths, callers = 0, 0, 0
+            if eng_db is not None:
+                v_syms, v_paths, callers = _query_one_row_on_db(eng_db, ext_syms, ext_paths, refs)
+            if rad_db is not None and v_syms == 0 and v_paths == 0:
+                rv_syms, rv_paths, r_callers = _query_one_row_on_db(rad_db, ext_syms, ext_paths, refs)
+                v_syms += rv_syms
+                v_paths += rv_paths
+                callers += r_callers
+            pr_cnt = len(row.get("merged_prs") or [])
+            if v_syms > 0 and callers > 0:
+                state = "verified_live"
+                summary = f"Verified live ({v_syms} symbol(s), {callers} caller(s))"
+            elif (v_syms > 0 or v_paths > 0) and callers == 0:
+                state = "unwired"
+                summary = f"Code present ({v_syms} symbol(s), {v_paths} path(s)) but 0 live callers"
+            elif pr_cnt > 0:
+                state = "merged_unverified"
+                summary = f"{pr_cnt} merged PR(s) linked; add symbol/code_ref for caller proof"
+            elif row.get("engine") == "Working Live":
+                state = "missing_proof"
+                summary = "Marked Working Live without CodeGraph symbol/path proof"
+            else:
+                state = "unverified"
+                summary = "Not yet verified in CodeGraph"
+            row["live_check"] = {
+                "checked_at": now,
+                "state": state,
+                "verified_symbols": v_syms,
+                "verified_paths": v_paths,
+                "total_callers": callers,
+                "merged_pr_count": pr_cnt,
+                "summary": summary,
+            }
+            stats[state] = stats.get(state, 0) + 1
+    finally:
+        if eng_db is not None:
+            eng_db.close()
+        if rad_db is not None:
+            rad_db.close()
+    return stats, {"engine_sha": eng_sha, "radicle_sha": rad_sha}
+
+
+def _auto_promote_rows(rows):
+    promoted_live = []
+    promoted_partial = []
+    for row in rows:
+        prs = row.get("merged_prs") or []
+        if not prs:
+            continue
+        lc = row.get("live_check") or {}
+        cur = row.get("engine") or "Missing"
+        top_pr = prs[0]
+        pr_tag = f"#{top_pr['number']}"
+        has_id_match = any(p.get("matched_by") == "id" for p in prs)
+        if cur == "Missing":
+            if lc.get("state") == "verified_live":
+                row["engine"] = "Working Live"
+                promoted_live.append(f"{row.get('id')} ({pr_tag})")
+            else:
+                row["engine"] = "Partial"
+                promoted_partial.append(f"{row.get('id')} ({pr_tag})")
+            ev = str(row.get("evidence") or "").strip()
+            if pr_tag not in ev:
+                note = f"Merged PR {pr_tag}: {top_pr.get('title', '')[:90]}."
+                row["evidence"] = (f"{ev} {note}".strip() if ev else note)[:1500]
+        elif cur == "Partial" and has_id_match and lc.get("state") == "verified_live" and int(lc.get("total_callers") or 0) >= 2:
+            row["engine"] = "Working Live"
+            promoted_live.append(f"{row.get('id')} ({pr_tag})")
+            ev = str(row.get("evidence") or "").strip()
+            if pr_tag not in ev:
+                note = f"Merged PR {pr_tag}: {top_pr.get('title', '')[:90]}."
+                row["evidence"] = (f"{ev} {note}".strip() if ev else note)[:1500]
+    return promoted_live, promoted_partial
+
+
+def sync_and_verify(max_prs=150, auto_promote=True, actor="auto-sync"):
+    """Sync merged PRs from configured repos and verify all parity rows against live CodeGraphs."""
+    data_snap = get_state()
+    meta_snap = data_snap.get("meta") or {}
+    eng_repo = str(meta_snap.get("engine_repo") or "").strip()
+    rad_repo = str(meta_snap.get("radicle_repo") or "").strip()
+    eng_prs = _fetch_merged_prs(eng_repo, max_prs=max_prs) if eng_repo else []
+    rad_prs = _fetch_merged_prs(rad_repo, max_prs=min(max_prs, 100)) if rad_repo and rad_repo.lower() != eng_repo.lower() else []
+
+    with core.file_lock(store_path()):
+        data = _load_unlocked()
+        all_rows = [r for d in data.get("parity_domains", []) for r in d.get("rows", [])]
+        rows_with_kw = [(r, *_row_keywords(r)) for r in all_rows]
+        links_added = 0
+        matched_row_ids = set()
+        for pr_item in eng_prs + rad_prs:
+            for row, mby in _match_pr_to_rows(pr_item, rows_with_kw):
+                if _attach_merged_pr(row, pr_item, mby):
+                    links_added += 1
+                matched_row_ids.add(row.get("id"))
+        if eng_prs:
+            data["meta"]["engine_pr"] = f"#{eng_prs[0]['number']}"
+            if eng_prs[0].get("sha"):
+                data["meta"]["engine_ref"] = eng_prs[0]["sha"][:12]
+        if rad_prs:
+            data["meta"]["radicle_pr"] = f"#{rad_prs[0]['number']}"
+            if rad_prs[0].get("sha"):
+                data["meta"]["radicle_ref"] = rad_prs[0]["sha"][:12]
+        verify_stats, graph_shas = _verify_rows_against_graphs(data)
+        if graph_shas.get("engine_sha") and not eng_prs:
+            data["meta"]["engine_ref"] = str(graph_shas["engine_sha"])[:12]
+        if graph_shas.get("radicle_sha") and not rad_prs:
+            data["meta"]["radicle_ref"] = str(graph_shas["radicle_sha"])[:12]
+        promoted_live, promoted_partial = _auto_promote_rows(all_rows) if auto_promote else ([], [])
+        data["meta"]["last_sync_at"] = _now_iso()
+        detail = f"synced {len(eng_prs) + len(rad_prs)} merged PR(s), +{links_added} link(s), promoted {len(promoted_live)} live / {len(promoted_partial)} partial"
+        _record(data, actor, "sync_live", "all", detail)
+        _save_unlocked(data)
+        return {
+            "ok": True,
+            "fetched_prs": {"engine": len(eng_prs), "radicle": len(rad_prs)},
+            "links_added": links_added,
+            "matched_rows": len(matched_row_ids),
+            "promoted_live": promoted_live,
+            "promoted_partial": promoted_partial,
+            "live_check_counts": verify_stats,
+            "summary": summary_stats(data),
+            "meta": data.get("meta"),
+        }
+
+
+def on_pr_merged(repo, pr_obj, actor="github-webhook"):
+    """Update affected parity rows in real time when a tracked repository merges a pull request."""
+    if not repo or not isinstance(pr_obj, dict) or not pr_obj.get("merged"):
+        return None
+    entry = _normalize_pr_entry(repo, pr_obj)
+    if not entry:
+        return None
+    with core.file_lock(store_path()):
+        data = _load_unlocked()
+        meta = data.get("meta") or {}
+        eng_repo = str(meta.get("engine_repo") or "").lower()
+        rad_repo = str(meta.get("radicle_repo") or "").lower()
+        repo_low = str(repo).lower()
+        if repo_low not in (eng_repo, rad_repo):
+            return None
+        if repo_low == eng_repo:
+            meta["engine_pr"] = f"#{entry['number']}"
+            if entry.get("sha"):
+                meta["engine_ref"] = entry["sha"][:12]
+        if repo_low == rad_repo:
+            meta["radicle_pr"] = f"#{entry['number']}"
+            if entry.get("sha"):
+                meta["radicle_ref"] = entry["sha"][:12]
+        all_rows = [r for d in data.get("parity_domains", []) for r in d.get("rows", [])]
+        rows_with_kw = [(r, *_row_keywords(r)) for r in all_rows]
+        matched = _match_pr_to_rows(entry, rows_with_kw)
+        touched_rows = []
+        for row, mby in matched:
+            _attach_merged_pr(row, entry, mby)
+            touched_rows.append(row)
+        if touched_rows:
+            _verify_rows_against_graphs(data, target_rows=touched_rows)
+            promoted_live, promoted_partial = _auto_promote_rows(touched_rows)
+        else:
+            promoted_live, promoted_partial = [], []
+        meta["last_sync_at"] = _now_iso()
+        _record(data, actor, "pr_merged_sync", f"#{entry['number']}", f"{entry['title'][:100]} ({len(touched_rows)} row(s) matched)")
+        _save_unlocked(data)
+        return {"matched_rows": [r.get("id") for r in touched_rows], "promoted_live": promoted_live, "promoted_partial": promoted_partial}
+
+
+def on_pr_merged_async(repo, pr_obj):
+    """Run on_pr_merged in a background thread so webhook delivery never blocks."""
+    def _run():
+        try:
+            on_pr_merged(repo, pr_obj)
+        except Exception as exc:
+            errorlog.report("automation", f"Runtime status merge sync failed for {repo}", exc)
+    threading.Thread(target=_run, daemon=True, name="runtime-status-merge-sync").start()
 
 
 def apply_action(body, actor="owner", is_owner=True):
