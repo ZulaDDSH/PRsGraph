@@ -725,7 +725,8 @@ def _fetch_merged_prs(repo, max_prs=150):
     max_pages = max(1, min(6, (int(max_prs) + 99) // 100 + 1))
     for page in range(1, max_pages + 1):
         try:
-            items = pr.gh(f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}")
+            raw_res = pr.gh(f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}")
+            items = json.loads(raw_res) if isinstance(raw_res, (bytes, bytearray, str)) else raw_res
         except Exception as exc:
             errorlog.report("server", f"Failed to fetch merged PRs for {repo}", exc)
             break

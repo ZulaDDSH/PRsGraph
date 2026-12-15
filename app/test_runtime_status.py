@@ -992,8 +992,8 @@ class RuntimeStatusActionTests(_StoreCase):
         ]
         def fake_gh(path, **_kw):
             if "example-repo" in path:
-                return fake_prs
-            return []
+                return json.dumps(fake_prs).encode("utf-8")
+            return b"[]"
         with mock.patch.object(pr, "gh", side_effect=fake_gh):
             report = runtime_status.sync_and_verify(max_prs=50, auto_promote=True, actor="tester")
         self.assertTrue(report["ok"])
