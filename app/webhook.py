@@ -207,6 +207,15 @@ def receive(headers, body, length):
             ev_base_sha = str((pr_obj.get("base") or {}).get("sha") or "")
             for repo, number in pairs:
                 PR.coderabbit.sync_pr_async(repo, number, sha=ev_sha, base=ev_base, base_sha=ev_base_sha, force=True)
+    if event == "pull_request" and payload.get("action") == "closed":
+        pr_obj = payload.get("pull_request") or {}
+        repo_name = ((payload.get("repository") or {}).get("full_name") or "")
+        if repo_name and pr_obj.get("merged"):
+            try:
+                import runtime_status
+                runtime_status.on_pr_merged_async(repo_name, pr_obj)
+            except Exception as exc:
+                errorlog.report("automation", "Triggering runtime status merge sync failed", exc)
     if pairs:
         reload_prs = event in PR_LIST_EVENTS
         threading.Thread(target=refresh, args=(pairs, reload_prs), daemon=True, name="webhook-refresh").start()

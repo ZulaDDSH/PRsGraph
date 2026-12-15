@@ -964,8 +964,76 @@ class RuntimeStatusActionTests(_StoreCase):
             "${demoBlocks}",
             "Quick Filter Views",
             "data-stepfilter",
+            "syncLiveBtn",
+            "syncParityBtn",
+            "liveCheckBadgeHtml",
         ):
             self.assertIn(token, html)
+
+    def test_sync_and_verify_matches_prs_verifies_codegraph_and_promotes(self):
+        self.act("add_parity_domain", id="d6", name="Combat")
+        self.act("upsert_parity_row", domain_id="d6", row_id="d6-10", feature="Survival Mode", prio="P0", radicle="Full", engine="Missing", evidence="SurvivalController")
+        self.act("upsert_parity_row", domain_id="d6", row_id="d6-11", feature="Throwables & Mines", prio="P1", radicle="Full", engine="Missing", evidence="ThrowableBridge")
+        self.act("upsert_parity_row", domain_id="d6", row_id="d6-12", feature="Cover Nodes", prio="P1", radicle="Full", engine="Working Live", evidence="MissingSymbolXYZ")
+        self.make_graph(
+            cgs.filename(pr, "example-org/example-repo"),
+            nodes=[
+                ("n1", "SurvivalController", "class", "opencw/Services/SurvivalController.cs", 12),
+                ("n2", "PlayHost", "class", "opencw/Host/PlayHost.cs", 40),
+                ("n3", "ThrowableBridge", "class", "opencw/Combat/ThrowableBridge.cs", 18),
+            ],
+            edges=[("n2", "n1")],
+            origin=("example-org/example-repo", 3433, "deadbeef1234"),
+        )
+        fake_prs = [
+            {"number": 3433, "title": "Wire real Survival gates (d6-10)", "body": "", "merged_at": "2026-12-12T10:00:00Z", "merge_commit_sha": "deadbeef1234", "html_url": "https://github.com/example-org/example-repo/pull/3433"},
+            {"number": 3575, "title": "Add Throwables and Mines combat runtime", "body": "", "merged_at": "2026-12-12T11:00:00Z", "merge_commit_sha": "cafe12345678", "html_url": "https://github.com/example-org/example-repo/pull/3575"},
+            {"number": 3576, "title": "Closed unmerged draft (d6-10)", "body": "", "merged_at": None, "merge_commit_sha": "", "html_url": "https://github.com/example-org/example-repo/pull/3576"},
+        ]
+        def fake_gh(path, **_kw):
+            if "example-repo" in path:
+                return json.dumps(fake_prs).encode("utf-8")
+            return b"[]"
+        with mock.patch.object(pr, "gh", side_effect=fake_gh):
+            report = runtime_status.sync_and_verify(max_prs=50, actor="tester")
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["fetched_prs"]["engine"], 2)
+        self.assertEqual(report["promoted_live"], [])
+        self.assertEqual(report["promoted_partial"], [])
+        d6 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d6")
+        rows = {r["id"]: r for r in d6["rows"]}
+        self.assertEqual(rows["d6-10"]["engine"], "Missing")
+        self.assertEqual(rows["d6-10"]["live_check"]["state"], "stale_missing")
+        self.assertEqual(rows["d6-10"]["live_check"]["total_callers"], 1)
+        self.assertEqual(rows["d6-10"]["merged_prs"][0]["number"], 3433)
+        self.assertEqual(rows["d6-11"]["engine"], "Missing")
+        self.assertEqual(rows["d6-11"]["live_check"]["state"], "stale_missing")
+        self.assertEqual(rows["d6-12"]["engine"], "Working Live")
+        self.assertEqual(rows["d6-12"]["live_check"]["state"], "missing_proof")
+
+        with mock.patch.object(pr, "gh", side_effect=fake_gh):
+            report2 = runtime_status.sync_and_verify(max_prs=50, auto_promote=True, actor="tester")
+        self.assertEqual(report2["promoted_live"], [])
+        self.assertIn("d6-10 (#3433)", report2["promoted_partial"])
+        d6 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d6")
+        rows = {r["id"]: r for r in d6["rows"]}
+        self.assertEqual(rows["d6-10"]["engine"], "Partial")
+
+    def test_on_pr_merged_updates_row_and_ignores_unmerged_or_other_repo(self):
+        self.act("add_parity_domain", id="d1", name="Core")
+        self.act("upsert_parity_row", domain_id="d1", row_id="d1-9", feature="Co-Save Bridge", prio="P1", radicle="Full", engine="Missing", evidence="CoSaveGateway")
+        self.assertIsNone(runtime_status.on_pr_merged("other/repo", {"number": 1, "merged": True, "title": "(d1-9)"}))
+        self.assertIsNone(runtime_status.on_pr_merged("example-org/example-repo", {"number": 2, "merged": False, "title": "(d1-9)"}))
+        res = runtime_status.on_pr_merged(
+            "example-org/example-repo",
+            {"number": 3604, "merged": True, "title": "Add Co-Save support (d1-9)", "merged_at": "2026-12-13T05:00:00Z", "merge_commit_sha": "abc999", "html_url": "https://github.com/example-org/example-repo/pull/3604"},
+        )
+        self.assertEqual(res["matched_rows"], ["d1-9"])
+        d1 = next(d for d in runtime_status.get_state()["parity_domains"] if d["id"] == "d1")
+        row = d1["rows"][0]
+        self.assertEqual(row["engine"], "Missing")
+        self.assertEqual(row["live_check"]["state"], "stale_missing")
+        self.assertEqual(row["merged_prs"][0]["number"], 3604)
 
 
 if __name__ == "__main__":

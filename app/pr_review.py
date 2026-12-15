@@ -3238,6 +3238,12 @@ def handle_runtime_status(body):
     if not is_owner:
         return 403, {"error": owner_refusal()}
     try:
+        if str((body or {}).get("action") or "").strip() == "sync_live":
+            max_prs = max(10, min(int((body or {}).get("max_prs") or 200), 400))
+            auto_promote = bool((body or {}).get("auto_promote", False))
+            report = runtime_status.sync_and_verify(max_prs=max_prs, auto_promote=auto_promote, actor=actor)
+            data = runtime_status.get_state()
+            return 200, dict(data, sync_report=report, live_active_work=runtime_status.live_active_work(data), graphs_available=runtime_status.available_graphs(data), summary=runtime_status.summary_stats(data))
         data = runtime_status.apply_action(body or {}, actor=actor, is_owner=True)
         return 200, dict(data, live_active_work=runtime_status.live_active_work(data), graphs_available=runtime_status.available_graphs(data), summary=runtime_status.summary_stats(data))
     except PermissionError as exc:

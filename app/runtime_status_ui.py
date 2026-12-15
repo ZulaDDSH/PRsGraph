@@ -228,6 +228,7 @@ def render_html(can_edit=True):
         <button class="f-pill" data-filter="active" type="button">Active</button>
       </div>
       <div class="side-actions" id="sideActions">
+        <button class="btn btn-primary btn-sm" id="syncLiveBtn" type="button" title="Sync merged PRs and verify all rows against live CodeGraphs">Sync Live</button>
         <button class="btn btn-primary btn-sm" id="addSubBtn" type="button">+ Sub</button>
         <button class="btn btn-sm" id="addGrpBtn" type="button">+ Group</button>
         <button class="btn btn-sm" id="editMetaBtn" type="button">Meta</button>
@@ -791,6 +792,29 @@ function renderSubsystemPage(page) {
     </div>`;
 }
 
+function liveCheckBadgeHtml(lc) {
+  if (!lc || !lc.state) return '';
+  const st = lc.state;
+  const tip = esc(lc.summary || '');
+  if (st === 'stale_missing') return `<span class="badge partial" style="margin-left:6px;" title="${tip}">Stale — Merged (${lc.merged_pr_count || 0} PR)</span>`;
+  if (st === 'verified_live') return `<span class="badge live" style="margin-left:6px;" title="${tip}">Verified (${lc.total_callers || 0} callers)</span>`;
+  if (st === 'unwired') return `<span class="badge partial" style="margin-left:6px;" title="${tip}">Unwired (0 callers)</span>`;
+  if (st === 'merged_unverified') return `<span class="badge info" style="margin-left:6px;" title="${tip}">Merged (${lc.merged_pr_count || 0} PR)</span>`;
+  if (st === 'missing_proof') return `<span class="badge stub" style="margin-left:6px;" title="${tip}">Missing Proof</span>`;
+  return '';
+}
+
+function mergedPrLinksHtml(prs) {
+  if (!Array.isArray(prs) || !prs.length) return '';
+  const items = prs.slice(0, 4).map(p => {
+    const num = esc(String(p.number || ''));
+    const url = esc(p.url || '#');
+    const title = esc(p.title || '');
+    return `<a href="${url}" target="_blank" rel="noopener" class="badge info" style="text-decoration:none;margin-right:4px;" title="${title}">#${num}</a>`;
+  }).join('');
+  return `<div style="margin-top:4px;">${items}</div>`;
+}
+
 function renderParityPage() {
   const domains = STATE.parity_domains || [];
   if (!parityDomain && domains.length) parityDomain = domains[0].id;
@@ -802,6 +826,8 @@ function renderParityPage() {
   const engPartial = allRows.filter(r => r.engine === 'Partial').length;
   const engMissing = allRows.filter(r => r.engine === 'Missing').length;
   const radReadyEngMissing = allRows.filter(r => r.radicle === 'Full' && r.engine === 'Missing').length;
+  const verifiedLiveCount = allRows.filter(r => (r.live_check || {}).state === 'verified_live').length;
+  const unwiredOrMissingProof = allRows.filter(r => ['unwired', 'missing_proof', 'stale_missing'].includes((r.live_check || {}).state)).length;
 
   let visible = allRows;
   if (parityQuick === 'domain') visible = allRows.filter(r => r.domainId === parityDomain);
@@ -810,6 +836,7 @@ function renderParityPage() {
   else if (parityQuick === 'p0gaps') visible = allRows.filter(r => r.prio === 'P0' && r.engine !== 'Working Live');
   else if (parityQuick === 'radready') visible = allRows.filter(r => r.radicle === 'Full' && r.engine === 'Missing');
   else if (parityQuick === 'bothmissing') visible = allRows.filter(r => r.radicle === 'Missing' && r.engine === 'Missing');
+  else if (parityQuick === 'needsproof') visible = allRows.filter(r => ['unwired', 'missing_proof', 'stale_missing'].includes((r.live_check || {}).state));
   if (searchTerm) {
     visible = visible.filter(r => `${r.feature} ${r.domain} ${r.evidence}`.toLowerCase().includes(searchTerm));
   }
@@ -823,9 +850,11 @@ function renderParityPage() {
     const exp = !!expandedParityProof[r.id];
     const proof = proofCache['par:' + r.id] || null;
     const refBadge = (r.code_refs || []).length ? `<span class="badge info" style="margin-left:6px;">${r.code_refs.length} ref</span>` : '';
+    const liveBadge = liveCheckBadgeHtml(r.live_check);
+    const prLinks = mergedPrLinksHtml(r.merged_prs);
     return `
       <tr>
-        <td><strong>${esc(r.feature)}</strong>${refBadge}${parityQuick !== 'domain' ? `<div style="font-size:0.74rem;color:var(--dim);margin-top:2px;">${esc(r.domain)}</div>` : ''}</td>
+        <td><strong>${esc(r.feature)}</strong>${refBadge}${liveBadge}${prLinks}${parityQuick !== 'domain' ? `<div style="font-size:0.74rem;color:var(--dim);margin-top:2px;">${esc(r.domain)}</div>` : ''}</td>
         <td><span class="prio-pill ${esc(r.prio)}">${esc(r.prio)}</span></td>
         <td><span${CAN_EDIT ? ` data-cycle-rad="${esc(r.domainId)}::${esc(r.id)}" style="cursor:pointer;" title="Click to cycle Radicle status"` : ''}>${statusBadgeHtml(r.radicle)}</span></td>
         <td><span${CAN_EDIT ? ` data-cycle-eng="${esc(r.domainId)}::${esc(r.id)}" style="cursor:pointer;" title="Click to cycle Engine status"` : ''}>${statusBadgeHtml(r.engine)}</span></td>
@@ -840,22 +869,23 @@ function renderParityPage() {
 
   const parPage = (STATE.pages || []).find(p => p.id === 'parity') || {};
   const edP = CAN_EDIT ? ' ed' : '';
+  const lastSync = (STATE.meta || {}).last_sync_at ? ` | Synced ${esc((STATE.meta || {}).last_sync_at.slice(0, 16).replace('T', ' '))} UTC` : '';
   return `
     <div class="page-header">
       <div>
-        <div class="eyebrow${edP}"${CAN_EDIT ? ' data-editmeta="1" title="Click to edit repo/commit metadata"' : ''}>Dual-Repo Parity Check | ${esc((STATE.meta||{}).engine_pr || '')} + Radicle ${esc((STATE.meta||{}).radicle_abi || '')}</div>
+        <div class="eyebrow${edP}"${CAN_EDIT ? ' data-editmeta="1" title="Click to edit repo/commit metadata"' : ''}>Dual-Repo Parity Check | ${esc((STATE.meta||{}).engine_pr || '')} + Radicle ${esc((STATE.meta||{}).radicle_abi || '')}${lastSync}</div>
         <h2 class="page-title${edP}"${CAN_EDIT ? ' data-edit-field="parity:title" title="Click to edit title"' : ''}>${esc(parPage.title || `Fallout 4 Runtime Parity Matrix (${total} Features)`)}</h2>
-        <p class="page-summary${edP}"${CAN_EDIT ? ' data-edit-field="parity:summary" title="Click to edit summary"' : ''}>${mdHtml(parPage.summary || 'Click Verify on any row to check claimed symbols/paths against live CodeGraphs, or click any status badge / Edit to update.')}</p>
+        <p class="page-summary${edP}"${CAN_EDIT ? ' data-edit-field="parity:summary" title="Click to edit summary"' : ''}>${mdHtml(parPage.summary || 'Click Verify on any row to check claimed symbols/paths against live CodeGraphs, or click Sync & Verify Live to pull merged PRs.')}</p>
       </div>
       <div class="header-right">
-        ${CAN_EDIT ? `<button class="btn btn-primary btn-sm" id="addParityBtn" type="button">+ Feature</button><button class="btn btn-sm" id="addDomBtn" type="button">+ Domain</button>` : ''}
+        ${CAN_EDIT ? `<button class="btn btn-primary btn-sm" id="syncParityBtn" type="button">Sync & Verify Live</button><button class="btn btn-primary btn-sm" id="addParityBtn" type="button">+ Feature</button><button class="btn btn-sm" id="addDomBtn" type="button">+ Domain</button>` : ''}
         ${CAN_EDIT && parityQuick === 'domain' && parityDomain ? `<button class="btn btn-sm" id="renDomBtn" type="button">Rename Domain</button><button class="btn btn-danger btn-sm" id="delDomBtn" type="button">Delete Domain</button>` : ''}
       </div>
     </div>
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">Radicle Native Full</div><div class="kpi-value" style="color:var(--green);">${radFull} / ${radApplicable}</div><div class="kpi-sub">Format decoders built</div></div>
-      <div class="kpi-card"><div class="kpi-label">Engine Working Live</div><div class="kpi-value" style="color:var(--green);">${engLive} / ${total}</div><div class="kpi-sub">End-to-end live in Godot</div></div>
-      <div class="kpi-card"><div class="kpi-label">Engine Partial</div><div class="kpi-value" style="color:var(--amber);">${engPartial} / ${total}</div><div class="kpi-sub">Foundation live, wiring left</div></div>
+      <div class="kpi-card"><div class="kpi-label">Engine Working Live</div><div class="kpi-value" style="color:var(--green);">${engLive} / ${total}</div><div class="kpi-sub">${verifiedLiveCount} verified in CodeGraph</div></div>
+      <div class="kpi-card"><div class="kpi-label">Engine Partial</div><div class="kpi-value" style="color:var(--amber);">${engPartial} / ${total}</div><div class="kpi-sub">${unwiredOrMissingProof} unwired / missing proof</div></div>
       <div class="kpi-card"><div class="kpi-label">Engine Missing</div><div class="kpi-value" style="color:var(--red);">${engMissing} / ${total}</div><div class="kpi-sub">${radReadyEngMissing} already Full in Radicle</div></div>
     </div>
     <div class="panel">
@@ -867,6 +897,7 @@ function renderParityPage() {
         <button class="tab-btn${parityQuick === 'p0gaps' ? ' active' : ''}" data-pquick="p0gaps" type="button">P0 Engine Gaps (${allRows.filter(r => r.prio === 'P0' && r.engine !== 'Working Live').length})</button>
         <button class="tab-btn${parityQuick === 'radready' ? ' active' : ''}" data-pquick="radready" type="button">Radicle Full, Engine Missing (${radReadyEngMissing})</button>
         <button class="tab-btn${parityQuick === 'bothmissing' ? ' active' : ''}" data-pquick="bothmissing" type="button">Missing in Both (${allRows.filter(r => r.radicle === 'Missing' && r.engine === 'Missing').length})</button>
+        <button class="tab-btn${parityQuick === 'needsproof' ? ' active' : ''}" data-pquick="needsproof" type="button">Unwired / Missing Proof (${unwiredOrMissingProof})</button>
       </div>
       <div class="panel-title" style="margin-top:8px;">Fallout 4 Runtime Domains</div>
       <div class="tab-bar">${tabsHtml}</div>
@@ -1241,6 +1272,8 @@ function renderPage() {
     try { await apiPost({ action: 'delete_parity_domain', domain_id: cur.id }); parityDomain = ''; showToast('Domain deleted'); } catch (err) { showToast(err.message); }
   });
 
+  const syncPar = document.getElementById('syncParityBtn');
+  if (syncPar) syncPar.addEventListener('click', () => runLiveSync(syncPar));
   root.querySelectorAll('[data-editmeta]').forEach(el => el.addEventListener('click', openMetaModal));
   root.querySelectorAll('[data-editmeta-title]').forEach(el => el.addEventListener('click', async () => {
     const next = prompt('Edit Audit Title:', (STATE.meta && STATE.meta.title) || '');
@@ -1332,6 +1365,21 @@ document.getElementById('filterRow').querySelectorAll('.f-pill').forEach(btn => 
     renderSidebar();
   });
 });
+async function runLiveSync(btn) {
+  const orig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Syncing...'; }
+  try {
+    const res = await apiPost({ action: 'sync_live', max_prs: 200, auto_promote: false });
+    const rep = (res && res.sync_report) || {};
+    showToast(`Synced ${(rep.fetched_prs && (rep.fetched_prs.engine + rep.fetched_prs.radicle)) || 0} PRs (+${rep.links_added || 0} links, ${(rep.live_check_counts && rep.live_check_counts.verified_live) || 0} verified in CodeGraph)`);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+}
+
+document.getElementById('syncLiveBtn').addEventListener('click', e => runLiveSync(e.currentTarget));
 document.getElementById('addSubBtn').addEventListener('click', () => openSubsystemModal(null));
 document.getElementById('addGrpBtn').addEventListener('click', async () => {
   const name = prompt('New sidebar group name:');
@@ -1352,6 +1400,18 @@ window.addEventListener('hashchange', () => {
     const h = (window.location.hash || '').replace(/^#/, '').trim();
     if (h && (STATE.pages || []).some(p => p.id === h)) currentPageId = h;
     renderAll();
+    setInterval(async () => {
+      if (document.hidden || document.getElementById('modalBack').classList.contains('open')) return;
+      try {
+        const fresh = await apiGet('/review/api/runtime');
+        const oldAt = (STATE && STATE.meta && STATE.meta.updated_at) || '';
+        const newAt = (fresh && fresh.meta && fresh.meta.updated_at) || '';
+        if (newAt && newAt !== oldAt) {
+          STATE = fresh;
+          renderAll();
+        }
+      } catch (_e) {}
+    }, 30000);
   } catch (err) {
     document.getElementById('pageRoot').innerHTML = `<div class="panel accent-gap">Failed to load runtime audit: ${esc(err.message)}</div>`;
   }
