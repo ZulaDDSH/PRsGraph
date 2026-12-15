@@ -452,6 +452,17 @@ def normal(title):
     return " ".join(re.sub(r"[^\w\s]", "", str(title).lower()).split())
 
 
+STILL_OPEN_REF_RE = re.compile(r"^(?:(?:earlier\s+findings?\s+)?(?:[A-Z]-)?(F\d+)\b.*?\bstill\s+open\b|(?:[A-Z]-)?(F\d+)\s+still\s+open\b)", re.I)
+
+
+def _still_open_ref(title, items):
+    m = STILL_OPEN_REF_RE.search(str(title or "").strip())
+    if not m:
+        return None
+    fid = (m.group(1) or m.group(2) or "").upper()
+    return next((f for f in items if f.get("id") == fid and f.get("status") in ("open", "partial")), None)
+
+
 def exact_repeat(n, items, taken):
     """The open or partly fixed finding in `items` that the new finding `n` reports again: the same path, the same title (normal) and a line within
     NEAR of it (or no line on both). The nearest one wins, and one that already took a report this round (`taken`) only takes another at its own
@@ -582,7 +593,7 @@ def apply(store, result, sha, min_severity, now=None, replies=None, began=None, 
         source_id = id(n)
         hold = n.get("hold")
         n = {k: v for k, v in n.items() if k != "hold"}
-        repeat = None if hold else exact_repeat(n, store["findings"], folded | set(added))
+        repeat = None if hold else (_still_open_ref(n.get("title"), store["findings"]) or exact_repeat(n, store["findings"], folded | set(added)))
         if repeat:
             worse = {}
             if SEVERITIES.index(n["severity"]) > SEVERITIES.index(repeat.get("severity") or "medium"):
@@ -604,6 +615,17 @@ def apply(store, result, sha, min_severity, now=None, replies=None, began=None, 
         match = next((f for f in before if duplicate(n, f, terms) and f["status"] in ("open", "partial")), None)
         if match:
             if small:
+                continue
+            already_has_dup = not hold and any(
+                f.get("possible_duplicate_of") == match["id"] and f.get("status") in ("open", "partial")
+                for f in store["findings"]
+            )
+            if already_has_dup:
+                if match["id"] not in folded | set(added):
+                    match["history"] = (match.get("history") or [])[-19:] + [{"sha": sha, "status": match["status"], "note": "Reported again.", "at": now}]
+                folded.add(match["id"])
+                if assignments is not None:
+                    assignments[source_id] = match["id"]
                 continue
             fid = allocate_id(store)
             if hold:
