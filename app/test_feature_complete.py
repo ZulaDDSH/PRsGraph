@@ -90,6 +90,24 @@ class FeatureCompleteGuardTests(unittest.TestCase):
         st, _ = guard.status_for(bad, open_findings=dismissed)
         self.assertEqual(st, "success")
 
+    def test_comment_free_cs_cpp_stubs_and_unwired_new_files(self):
+        diff = (
+            _diff("opencw/OpenCw.Ui/HudPanel.cs", 'public class HudPanel { public void Draw() { GD.PushWarning("Not implemented yet"); } }')
+            + _diff("Radicle/src/c_api/foo.cpp", "int radicle_foo() { return RADICLE_ERR_NOT_IMPLEMENTED; }")
+            + _diff("opencw/OpenCw.Combat/OrphanCalc.cs", "public class OrphanCalc { public int Run() => 1; }")
+            + _diff("tests/OrphanCalcTests.cs", "var c = new OrphanCalc();")
+            + _diff("opencw/Services/Startup/AutoWire.cs", "[ModuleInitializer] public static class AutoWire { public static void Init() {} }")
+            + _diff("opencw/OpenCw.Combat/WiredCalc.cs", "public class WiredCalc { public int Run() => 2; }")
+            + _diff("opencw/scripts/PlayHost.cs", "var w = new WiredCalc();")
+        )
+        rep = guard.analyze_pr("example-org/example-repo", diff)
+        by_path = {(v["path"], v["category"]) for v in rep["violations"]}
+        self.assertIn(("opencw/OpenCw.Ui/HudPanel.cs", "unfinished-stub"), by_path)
+        self.assertIn(("Radicle/src/c_api/foo.cpp", "unfinished-stub"), by_path)
+        self.assertIn(("opencw/OpenCw.Combat/OrphanCalc.cs", "unwired-code"), by_path)
+        self.assertNotIn(("opencw/Services/Startup/AutoWire.cs", "unwired-code"), by_path)
+        self.assertNotIn(("opencw/OpenCw.Combat/WiredCalc.cs", "unwired-code"), by_path)
+
 
 if __name__ == "__main__":
     unittest.main()

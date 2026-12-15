@@ -31,7 +31,17 @@ SKIP_NAME_RE = re.compile(
 FINDING_RE = re.compile(r"\b(?:feature[- ]complete|unfinished-stub|placeholder-ui|unwired-code|not implemented|placeholder)\b", re.I)
 
 RUST_STUB_RE = re.compile(r"\b(?:todo|unimplemented)!\s*\(")
-CS_STUB_RE = re.compile(r"\bthrow\s+new\s+NotImplementedException\s*\(")
+CS_STUB_RE = re.compile(
+    r"\bthrow\s+new\s+NotImplementedException\s*\("
+    r"""|\bthrow\s+new\s+NotSupportedException\s*\(\s*["'][^"']{0,60}\b(?:not\s+implemented|unimplemented|todo)\b"""
+    r"""|\bGD\s*\.\s*(?:PushWarning|PushError|Print|PrintErr)\s*\(\s*["'][^"']{0,60}\b(?:not\s+implemented|unimplemented|coming\s+soon|todo)\b""",
+    re.I,
+)
+CPP_STUB_RE = re.compile(
+    r"\breturn\s+[A-Z0-9_]*?(?:NOT_IMPLEMENTED|UNIMPLEMENTED)\b"
+    r"""|\bassert\s*\(\s*false\s*(?:&&\s*["'][^"']*(?:not\s+implemented|unimplemented|todo)[^"']*["'])?\s*\)""",
+    re.I,
+)
 PY_STUB_RE = re.compile(r"\braise\s+NotImplementedError\b")
 GENERIC_STUB_RE = re.compile(
     r"""\bthrow\s+(?:new\s+)?(?:Error|std::logic_error|std::runtime_error)\s*\(\s*["'`][^"'`]{0,60}\b(?:not\s+implemented|unimplemented|todo)\b""",
@@ -50,6 +60,13 @@ BARE_CMD_ATTR_RE = re.compile(r"#\s*\[\s*command\s*\]")
 TAURI_CMD_IMPORT_RE = re.compile(r"\buse\s+tauri::(?:\{[^}]*\bcommand\b|command\b)")
 RUST_FN_NAME_RE = re.compile(r"\bfn\s+([A-Za-z_]\w*)\b")
 GEN_HANDLER_RE = re.compile(r"generate_handler!\s*\[([^\]]*)\]", re.S)
+NEW_FILE_RE = re.compile(r"(?m)^(?:new file mode |--- /dev/null)")
+DECL_TYPE_RE = re.compile(r"\b(?:class|struct|enum|interface|record)\s+([A-Za-z_]\w{2,})\b")
+AUTO_LOADED_RE = re.compile(
+    r"\[\s*(?:ModuleInitializer|RuntimeInitializeOnLoadMethod|Tool|GlobalClass)\b"
+    r"|:\s*(?:[A-Za-z0-9_.,\s]*,\s*)?(?:EditorPlugin|I[A-Z]\w*Tool|I[A-Z]\w*Plugin|IHostedService)\b",
+)
+ENTRYPOINT_STEM_RE = re.compile(r"^(?:main|program|app|assemblyinfo|globalusings)$|(?:Main|Host|Program|Entry|Startup|Bootstrap|Plugin|Module)$", re.I)
 
 
 def applies(repo):
@@ -142,9 +159,12 @@ def _scan_lines(path, numbered_lines):
             if RUST_STUB_RE.search(bare):
                 add(line_no, "unfinished-stub", "Unfinished Rust stub (`todo!()` / `unimplemented!()`) in production code",
                     "Implement the real behavior instead of leaving a panicking stub")
-        if is_cs and CS_STUB_RE.search(bare):
-            add(line_no, "unfinished-stub", "Unfinished C# stub (`throw new NotImplementedException`) in production code",
+        if is_cs and CS_STUB_RE.search(code):
+            add(line_no, "unfinished-stub", "Unfinished C# stub (`NotImplementedException` / `NotSupportedException` / `GD.PushWarning` stub) in production code",
                 "Implement the real behavior or remove the unfinished entry point")
+        if low.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp")) and CPP_STUB_RE.search(code):
+            add(line_no, "unfinished-stub", "Unfinished C++ stub (`*_NOT_IMPLEMENTED` return or `assert(false)`) in production code",
+                "Implement the real behavior instead of returning an unimplemented stub")
         if is_py and PY_STUB_RE.search(bare):
             add(line_no, "unfinished-stub", "Unfinished Python stub (`raise NotImplementedError`) in production code",
                 "Implement the real behavior instead of leaving a stub")
@@ -186,13 +206,86 @@ def _registered_tauri_commands(diff, work=None):
     return found
 
 
+def _is_test_or_skip(path):
+    low = _clean(path).lower()
+    if any(part in SKIP_SEGMENTS for part in low.split("/")):
+        return True
+    base = low.rsplit("/", 1)[-1]
+    return bool(SKIP_NAME_RE.search(low) or base.startswith("test_"))
+
+
+def _unwired_new_files(split_items, work=None):
+    new_candidates = []
+    other_diff_tokens = set()
+    for path, text in split_items:
+        cleaned = _clean(UNSAFE_PATH.sub("_", path)[:400])
+        if _is_test_or_skip(cleaned):
+            continue
+        head = text.split("\n@@", 1)[0]
+        is_new = bool(NEW_FILE_RE.search(head))
+        added_text = "\n".join(line for _, line in diffplan.added_lines(text))
+        if is_new and cleaned.lower().endswith((".cs", ".cpp", ".cc", ".cxx")):
+            base = cleaned.rsplit("/", 1)[-1]
+            stem = base.rsplit(".", 1)[0]
+            declared = set(DECL_TYPE_RE.findall(added_text))
+            if len(stem) >= 4 and not ENTRYPOINT_STEM_RE.search(stem) and not AUTO_LOADED_RE.search(added_text):
+                if cleaned.lower().endswith(".cs") and not declared:
+                    continue
+                syms = {stem} | declared
+                new_candidates.append((cleaned, base, syms))
+                continue
+        other_diff_tokens.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", added_text))
+    if not new_candidates:
+        return []
+    work_tokens = None
+    if work is not None and Path(work).is_dir():
+        work_tokens = {}
+        root = Path(work)
+        new_paths = {c[0] for c in new_candidates}
+        for f in root.rglob("*"):
+            if not f.is_file() or f.is_symlink():
+                continue
+            try:
+                rel = f.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if rel in new_paths or _is_test_or_skip(rel):
+                continue
+            if not (rel.lower().endswith(EXTENSIONS + (".tscn", ".tres", ".godot", ".csproj", ".cmake", ".json")) or rel.lower().endswith("cmakelists.txt")):
+                continue
+            try:
+                if f.stat().st_size > 1_000_000:
+                    continue
+                for tok in set(re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", f.read_text(encoding="utf-8", errors="replace"))):
+                    work_tokens[tok] = True
+            except OSError:
+                continue
+    out = []
+    for idx, (cleaned, base, syms) in enumerate(new_candidates):
+        sibling_tokens = set()
+        for j, (other_path, other_text) in enumerate(split_items):
+            oc = _clean(UNSAFE_PATH.sub("_", other_path)[:400])
+            if oc == cleaned or _is_test_or_skip(oc):
+                continue
+            sibling_tokens.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", other_text))
+        if any(s in other_diff_tokens or s in sibling_tokens or (work_tokens and s in work_tokens) for s in syms):
+            continue
+        out.append(_violation(
+            cleaned, 1, "unwired-code",
+            f"New production file `{base}` is not referenced by any live caller outside tests",
+            f"Wire `{base}` into a live caller/scene/registration or dismiss with a reason if this is an intentional multi-PR rollout",
+        ))
+    return out
+
+
 def analyze_pr(repo, diff, work=None):
     if not applies(repo):
         return {"repo": repo, "applies": False, "violations": [], "blocking_reasons": [], "summary": ""}
     violations = []
     seen = set()
     tauri_cmds = []
-    for path, text in diffplan.split_files(diff or ""):
+    split_items = list(diffplan.split_files(diff or ""))
+    for path, text in split_items:
         cleaned = _clean(UNSAFE_PATH.sub("_", path)[:400])
         if not product(cleaned):
             continue
@@ -203,6 +296,11 @@ def analyze_pr(repo, diff, work=None):
             if key not in seen and len(violations) < MAX_VIOLATIONS:
                 seen.add(key)
                 violations.append(hit)
+    for hit in _unwired_new_files(split_items, work=work):
+        key = (hit["path"], hit["line"], hit["category"])
+        if key not in seen and len(violations) < MAX_VIOLATIONS:
+            seen.add(key)
+            violations.append(hit)
     if tauri_cmds and (work is not None or "generate_handler!" in (diff or "")):
         registered = _registered_tauri_commands(diff, work=work)
         for path, line_no, fn_name in tauri_cmds:
