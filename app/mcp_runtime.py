@@ -132,7 +132,7 @@ TOOLS = [
     ),
     _member_tool(
         "runtime_status_verify",
-        "Verify claimed symbols, directory paths, and explicit code_refs on a runtime subsystem or parity feature directly against the live indexed CodeGraphs, or set sync=true to pull recent merged PRs and verify all parity rows in real time.",
+        "WRITE (when sync=true): verify claimed symbols, directory paths, and explicit code_refs on a runtime subsystem or parity feature directly against the live indexed CodeGraphs, or set sync=true to pull recent merged PRs and verify all parity rows in real time.",
         {
             "agent_id": AGENT_ID,
             "sync": {"type": "boolean", "description": "When true, syncs recent merged PRs from GitHub and verifies all parity rows against live CodeGraphs."},
