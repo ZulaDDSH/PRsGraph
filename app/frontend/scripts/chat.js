@@ -1989,13 +1989,97 @@ function paintChat(scrollBottom) {
       CH.showEmoji = false; paintChat(false);
     } } }))) : null;
 
+  const mentionPick = el("div", { id: "chMentionPick", class: "ch-mpick", role: "listbox", "aria-label": "Mention suggestions" });
+  const mentionState = { items: [], idx: 0, start: -1, end: -1 };
+  const getMentionCandidates = () => {
+    const out = [];
+    const seen = new Set();
+    const add = (handle, label, sub, active) => {
+      const h = s(handle).trim().replace(/^@+/, "");
+      if (!h) return;
+      const key = h.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ handle: h, label: s(label || h), sub: s(sub || ""), active: !!active });
+    };
+    const agents = [...(CH.agents || [])].sort((a, b) => Number(!!b.active) - Number(!!a.active));
+    for (const a of agents) {
+      const id = s(a.id);
+      const handle = id.startsWith("agent:") ? id.slice(6) : (id.includes("/") ? id.split("/")[1] : id);
+      add(handle, a.name || handle, a.active ? "online" : (a.role || ""), a.active);
+    }
+    for (const m of (CH.messages || []).slice(-30).reverse()) {
+      const id = s(m.sender);
+      const handle = id.startsWith("agent:") ? id.slice(6) : (id.includes("/") ? id.split("/")[1] : id);
+      const prof = profileOf(id);
+      add(handle, prof.name || handle, "", false);
+    }
+    add("director", "Director", "AI Director", false);
+    add("manager", "Manager", "24/7 AI Manager", false);
+    return out;
+  };
+  const closeMentions = () => {
+    mentionState.items = [];
+    mentionState.idx = 0;
+    mentionState.start = -1;
+    mentionState.end = -1;
+    mentionPick.classList.remove("is-open");
+    mentionPick.replaceChildren();
+  };
+  const applyMention = (inp, item) => {
+    if (!inp || !item || mentionState.start < 0) return;
+    const val = inp.value || "";
+    const before = val.slice(0, mentionState.start);
+    const after = val.slice(mentionState.end);
+    const insert = "@" + item.handle + " ";
+    inp.value = before + insert + after;
+    const pos = before.length + insert.length;
+    inp.focus();
+    inp.setSelectionRange(pos, pos);
+    closeMentions();
+  };
+  const renderMentions = inp => {
+    mentionPick.replaceChildren(...mentionState.items.map((it, i) =>
+      el("button", { type: "button", role: "option", class: i === mentionState.idx ? "is-active" : "",
+        on: { mousedown: e => { e.preventDefault(); applyMention(inp, it); } } },
+        el("span", { class: "ch-mpick-handle", text: "@" + it.handle }),
+        el("span", { class: "ch-mpick-sub", text: it.label !== it.handle ? `${it.label}${it.sub ? " · " + it.sub : ""}` : it.sub }))));
+    mentionPick.classList.toggle("is-open", mentionState.items.length > 0);
+  };
+  const updateMentions = inp => {
+    const pos = typeof inp.selectionStart === "number" ? inp.selectionStart : (inp.value || "").length;
+    const prefix = (inp.value || "").slice(0, pos);
+    const m = /(?:^|[\s(])@([A-Za-z0-9._:-]{0,32})$/.exec(prefix);
+    if (!m) { closeMentions(); return; }
+    const q = m[1].toLowerCase();
+    const matches = getMentionCandidates().filter(c => !q || c.handle.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)).slice(0, 8);
+    if (!matches.length) { closeMentions(); return; }
+    mentionState.items = matches;
+    mentionState.idx = Math.min(mentionState.idx, matches.length - 1);
+    mentionState.start = pos - m[1].length - 1;
+    mentionState.end = pos;
+    renderMentions(inp);
+  };
+
   const composer = el("form", { class: "ch-compose", on: { submit: e => { e.preventDefault(); sendChat(); } } },
-    replyBar, pendingBar, emojiPicker, fileInput,
+    replyBar, pendingBar, emojiPicker, mentionPick, fileInput,
     el("div", { class: "ch-form" },
       el("button", { class: "btn", type: "button", title: "Insert emoji / icon", text: "😊", on: { click: () => { CH.showEmoji = !CH.showEmoji; paintChat(false); } } }),
       el("button", { class: "btn", type: "button", title: "Attach docs or images (up to 5 MB)", disabled: CH.uploading, text: CH.uploading ? "…" : "Attach", on: { click: () => fileInput.click() } }),
       el("textarea", { id: "chInput", placeholder: `Message #${CH.channel} (Markdown, :emojis:, @mentions, paste/drop files, Enter to send)…`, rows: 2,
-        on: { keydown: e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } },
+        on: {
+          input: e => updateMentions(e.currentTarget),
+          click: e => updateMentions(e.currentTarget),
+          blur: () => setTimeout(closeMentions, 120),
+          keydown: e => {
+            if (mentionState.items.length) {
+              if (e.key === "ArrowDown") { e.preventDefault(); mentionState.idx = (mentionState.idx + 1) % mentionState.items.length; renderMentions(e.currentTarget); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); mentionState.idx = (mentionState.idx - 1 + mentionState.items.length) % mentionState.items.length; renderMentions(e.currentTarget); return; }
+              if (e.key === "Escape") { e.preventDefault(); closeMentions(); return; }
+              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); applyMention(e.currentTarget, mentionState.items[mentionState.idx]); return; }
+            }
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+          },
           paste: e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) uploadChatFiles(files); } } }),
       el("button", { class: "btn primary", type: "submit", disabled: CH.sending || CH.uploading, text: CH.sending ? "Sending…" : "Send" })));
 
