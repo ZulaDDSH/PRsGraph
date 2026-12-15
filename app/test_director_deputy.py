@@ -1823,6 +1823,21 @@ class ChatImageTests(_DeputyBase):
             director_deputy._handle_incoming(pr, bot_msg2, st)
         self.assertEqual(claude_call2.call_count, 1)
 
+    def test_solo_mode_uses_solo_prompt_and_never_wakes_claude(self):
+        msg = chat.post("dev-alex", "@director what is the status of #4009?", channel="general", director=False)["message"]
+        st = self._live_state()
+        st["channels"] = ["general"]
+        st["claude_on_demand"] = False
+        fake = json.dumps({"should_reply": True, "reply": "PR #4009 is green.", "escalate": True, "escalation_reason": "Owner merge signoff"})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_hy4_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=fake) as oc_call, \
+                mock.patch.object(director_deputy, "invoke_claude_director") as claude_call:
+            director_deputy._handle_incoming(pr, msg, st)
+        self.assertEqual(oc_call.call_count, 1)
+        self.assertIn("NO separate AI Director", oc_call.call_args.args[1])
+        claude_call.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
