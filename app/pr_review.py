@@ -296,7 +296,10 @@ BLOCK_ID = {}
 BLOCKS = {}
 RATE_LOCK = threading.RLock()
 STRIKES = {"n": 0, "at": 0.0}
-SECONDARY_SECONDS, SECONDARY_MAX = 60.0, 3600.0
+SECONDARY_SECONDS, SECONDARY_MAX = 60.0, float(os.environ.get("GITHUB_SECONDARY_MAX", "300"))
+GH_WRITE_LOCK = threading.Lock()
+GH_WRITE_AT = [0.0]
+GH_WRITE_GAP = float(os.environ.get("GITHUB_WRITE_GAP", "0.5"))
 ERROR_BODY_MAX = 8192
 SECONDARY_RE = re.compile(r"secondary rate limit|abuse detection", re.I)
 LIMIT_RE = re.compile(r"rate limit|abuse detection", re.I)
@@ -627,6 +630,12 @@ def api(path, accept, method="GET", payload=None, as_legacy=False, retry=True, r
     opener = _GH_OPENER.open if urllib.request.urlopen is _STD_URLOPEN else urllib.request.urlopen
     for attempt in range(attempts):
         try:
+            if method != "GET" and opener is urllib.request.urlopen and GH_WRITE_GAP > 0:
+                with GH_WRITE_LOCK:
+                    wait = GH_WRITE_GAP - (time.monotonic() - GH_WRITE_AT[0])
+                    if wait > 0:
+                        time.sleep(wait)
+                    GH_WRITE_AT[0] = time.monotonic()
             with opener(req, timeout=60) as resp:
                 body, etag, answered = resp.read(MAX_API_BYTES + 1), resp.headers.get("ETag"), resp.headers
                 note_rate(answered, resource, ident)
