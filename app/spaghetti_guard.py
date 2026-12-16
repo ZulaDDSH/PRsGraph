@@ -549,11 +549,12 @@ def prompt_block(repo, report):
     if violations:
         lines.append("Deterministic Spaghetti Guard hits in this diff (file:line [category] explanation -> replacement):")
         lines += [f"- {v['path']}:{v['line']} [{v['category']}] {v['explanation']} -> {v['replacement']}" for v in violations[:30]]
+        lines.append("For every violation above that you confirm, raise a high-severity correctness finding at the exact file:line whose title/detail name the "
+                     "category (deep-nesting | giant-function | god-file | tangled-coupling), say in plain English what is tangled, "
+                     "and name the simplification (extract helper, split file/function, parameter object, or break the import cycle) that should replace it.")
     else:
-        lines.append("Deterministic scan: no Spaghetti Guard hits in this diff; still check the four rules above by eye.")
-    lines.append("For every violation you confirm, raise a high-severity correctness finding at the exact file:line whose title/detail name the "
-                 "category (deep-nesting | giant-function | god-file | tangled-coupling), say in plain English what is tangled, "
-                 "and name the simplification (extract helper, split file/function, parameter object, or break the import cycle) that should replace it.")
+        lines.append("Deterministic scan: 0 Spaghetti Guard hits in this diff. Do NOT hand-count lines, branches, parameters, or imports or raise "
+                     "deep-nesting / giant-function / god-file / tangled-coupling findings when the deterministic scan passed.")
     lines.append("</spaghetti_guard>")
     return "\n" + "\n".join(lines) + "\n"
 

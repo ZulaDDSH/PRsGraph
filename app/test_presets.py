@@ -15,7 +15,7 @@ import learning as lr
 import presets as ps
 
 OC = {"oc_kimi_k3": "kimi-k3", "oc_glm_5_3": "glm-5.3"}
-PICKS = {"default_reviewer": lambda v: v in ("claude", "meta", "opencode"), "claude_model": lambda v: v in pr.CLAUDE_MODELS, "meta_model": lambda v: v in pr.META_MODELS, "opencode_model": lambda v: v in OC}
+PICKS = {"default_reviewer": lambda v: v in ("claude", "meta", "opencode"), "claude_model": lambda v: v in pr.CLAUDE_MODELS, "meta_model": lambda v: v in pr.META_MODELS, "opencode_model": lambda v: v in OC, "helper_model": lambda v: v == "" or v in OC}
 
 
 def servers():

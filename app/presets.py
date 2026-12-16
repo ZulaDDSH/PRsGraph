@@ -64,6 +64,7 @@ BY_ID = {p["id"]: p for p in PRESETS}
 REVIEWERS = ("opencode", "claude")
 # Left as they are by every preset, and why (shown under each preview).
 KEEP = {"opencode_model": "which OpenCode model runs depends on the models this server lists",
+        "helper_model": "which OpenCode helper model runs depends on the models this server lists",
         "meta_model": "which Meta model runs stays a separate choice",
         "publish": "it commits files to the team's repositories, so it stays a separate choice",
         "local_filter": "it needs the local model set up on the server first",

@@ -16,7 +16,6 @@ import findings
 import learning
 import errorlog
 import progress
-import opencode_direct
 import zen
 
 TIMEOUT = 45
@@ -71,8 +70,8 @@ def opencode_filter_model():
         return None
     try:
         if pr.configured().get("opencode"):
-            oc = pr.load_settings().get("opencode_model")
-            if oc and oc in opencode_direct.auto(pr.OPENCODE_MODELS):
+            oc = pr.helper_opencode_model()
+            if oc:
                 return oc
     except Exception:
         pass

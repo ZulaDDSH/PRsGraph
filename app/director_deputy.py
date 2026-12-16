@@ -521,8 +521,21 @@ def _director_recently_active(channel, recent_msgs, yield_minutes, pr_mod, now, 
     return False
 
 
+def _is_bot_sender(msg):
+    if not isinstance(msg, dict):
+        return False
+    sender = str(msg.get("sender") or "").strip()
+    low = sender.lower()
+    if low.startswith("agent:") or "/" in sender or bool(msg.get("is_bot")):
+        return True
+    return str(msg.get("kind") or "").strip().lower() in ("bot", "agent", "ai")
+
+
 def _must_yield(pr_mod, msg, state, reply_target, recent_msgs, now):
-    if reply_target in ("manager", "director") or EXPLICIT_DEPUTY_RE.search(str(msg.get("text") or "")):
+    text = str(msg.get("text") or "")
+    if reply_target in ("manager", "director") or EXPLICIT_DEPUTY_RE.search(text):
+        return False
+    if _is_bot_sender(msg) and DEPUTY_MENTION_RE.search(text):
         return False
     return _director_recently_active(str(msg.get("channel") or "general"), recent_msgs, state.get("yield_minutes", 10), pr_mod, now, exclude_id=int(msg.get("id") or 0))
 
@@ -532,22 +545,63 @@ def _short_repo(repo):
     return r.split("/", 1)[1] if "/" in r else r
 
 
+def _repo_aliases(pr_repo):
+    short = _short_repo(pr_repo)
+    aliases = {str(pr_repo or "").lower(), short.lower()}
+    parts = [p for p in re.split(r"[-_]+", short) if p]
+    if len(parts) >= 2:
+        aliases.add("".join(p[0].lower() for p in parts))
+    camel = re.findall(r"[A-Z][a-z0-9]*|[a-z0-9]+", short)
+    if len(camel) >= 2:
+        aliases.add("".join(p[0].lower() for p in camel))
+    return aliases
+
+
+def _repo_hint_matches(repo_hint, pr_repo):
+    if not repo_hint:
+        return True
+    return repo_hint.lower() in _repo_aliases(pr_repo)
+
+
+def _format_reviews(revs):
+    if isinstance(revs, list):
+        return [f"{r.get('model')}:{r.get('state') or r.get('status')}" for r in revs if isinstance(r, dict) and r.get("model")]
+    if isinstance(revs, dict):
+        return [f"{m}:{v.get('status') or v.get('state')}" for m, v in revs.items() if isinstance(v, dict)]
+    return []
+
+
 def _gather_pr_context(pr_mod, texts):
     with pr_mod.PRS_CONFIG_LOCK:
         prs = list(pr_mod.PRS.get("data") or ())
+    if not prs and hasattr(pr_mod, "open_prs"):
+        try:
+            prs = list(pr_mod.open_prs() or ())
+        except Exception:
+            prs = []
+    enriched_map = {}
+    if hasattr(pr_mod, "ENRICHED") and hasattr(pr_mod, "ENRICH_DATA_LOCK"):
+        try:
+            with pr_mod.ENRICH_DATA_LOCK:
+                for row in pr_mod.ENRICHED.get("rows") or ():
+                    if isinstance(row, dict) and row.get("repo") and row.get("number"):
+                        enriched_map[(str(row["repo"]), int(row["number"]))] = dict(row)
+        except Exception:
+            enriched_map = {}
     with pr_mod.RUN_LOCK:
         running = [dict(v) for v in pr_mod.RUNNING.values() if isinstance(v, dict)]
         queued = [dict(v) for v in pr_mod.QUEUE if isinstance(v, dict)]
 
-    # Find any referenced PR numbers
     refs = []
-    seen_nums = set()
+    seen_refs = set()
     for t in texts:
         for m in PR_REF_RE.finditer(str(t or "")):
+            repo_hint = m.group("repo") or ""
             num = int(m.group("num"))
-            if num not in seen_nums:
-                seen_nums.add(num)
-                refs.append((m.group("repo") or "", num))
+            key = (repo_hint.lower(), num)
+            if key not in seen_refs:
+                seen_refs.add(key)
+                refs.append((repo_hint, num))
 
     lines = [
         f"Open PRs tracked: {len(prs)} ({sum(1 for p in prs if not p.get('draft'))} ready, {sum(1 for p in prs if p.get('draft'))} draft). "
@@ -556,21 +610,44 @@ def _gather_pr_context(pr_mod, texts):
     if running:
         lines.append("Running now: " + ", ".join(f"{_short_repo(r.get('repo'))}#{r.get('number')} ({r.get('model')})" for r in running[:6]))
 
-    # Detailed info for referenced PRs (up to 4)
-    for repo_hint, num in refs[:4]:
-        for p in prs:
-            if int(p.get("number") or 0) != num:
-                continue
+    shown = set()
+    for repo_hint, num in refs:
+        if len(shown) >= 4:
+            break
+        candidates = [p for p in prs if int(p.get("number") or 0) == num]
+        if not candidates:
+            continue
+        matched = [p for p in candidates if _repo_hint_matches(repo_hint, str(p.get("repo") or ""))]
+        if not matched and len(candidates) == 1 and repo_hint.lower() in ("pr", "re", "pull"):
+            matched = candidates
+        for p in matched:
             pr_repo = str(p.get("repo") or "")
-            if repo_hint and repo_hint.lower() not in (pr_repo.lower(), _short_repo(pr_repo).lower()):
+            if (pr_repo, num) in shown:
                 continue
-            ci = p.get("ci") if isinstance(p.get("ci"), dict) else {}
-            ci_state = ci.get("state") or ("stacked-no-ci" if p.get("stacked") else "unknown")
-            revs = p.get("reviews") if isinstance(p.get("reviews"), dict) else {}
-            rev_bits = [f"{m}:{v.get('status') or v.get('state')}" for m, v in revs.items() if isinstance(v, dict)]
+            shown.add((pr_repo, num))
+            ep = enriched_map.get((pr_repo, num)) or {}
+            sha = str(ep.get("sha") or p.get("sha") or "")
+            ci_state = ep.get("checks") or ""
+            if not ci_state and sha and hasattr(pr_mod, "CHECKS"):
+                hit = pr_mod.CHECKS.get((pr_repo, sha))
+                if isinstance(hit, tuple) and len(hit) >= 2 and hit[1]:
+                    ci_state = str(hit[1])
+            if not ci_state:
+                ci = p.get("ci") if isinstance(p.get("ci"), dict) else {}
+                ci_state = ci.get("state") or ("stacked-no-ci" if p.get("stacked") else "unknown")
+            rev_bits = _format_reviews(ep.get("reviews")) or _format_reviews(p.get("reviews"))
+            if not rev_bits and hasattr(pr_mod, "review_fields") and pr_repo and sha:
+                try:
+                    rf = pr_mod.review_fields(p)
+                    rev_bits = _format_reviews(rf.get("reviews"))
+                except Exception:
+                    pass
+            not_ready = ep.get("not_ready") if isinstance(ep.get("not_ready"), list) else []
+            sha_part = f", head={sha[:10]}" if sha else ""
+            nr_part = f", not_ready=[{', '.join(str(x) for x in not_ready[:4])}]" if not_ready else ""
             lines.append(
-                f"PR {_short_repo(pr_repo)}#{num}: title={p.get('title')!r}, draft={bool(p.get('draft'))}, "
-                f"author={p.get('author')}, base={p.get('base')}, ci={ci_state}, reviews=[{', '.join(rev_bits)}]"
+                f"PR {_short_repo(pr_repo)}#{num}: title={p.get('title')!r}, draft={bool(p.get('draft'))}{sha_part}, "
+                f"author={p.get('author')}, base={p.get('base')}, ci={ci_state}, reviews=[{', '.join(rev_bits)}]{nr_part}"
             )
             try:
                 open_f = []
@@ -640,6 +717,23 @@ Return ONLY valid JSON with this exact schema (no markdown fences, no extra pros
 {"should_reply": true, "reply": "your concise reply", "escalate": false, "escalation_reason": ""}"""
 
 
+SOLO_SYSTEM_PROMPT = """You are the single active Hub Manager & Director responder for Example Repo Hub chat.
+There is NO separate AI Director behind you. Never say "escalating to Director" or "waking Claude".
+
+RULES:
+1. Give direct, concrete, authoritative answers based on the live PR/CI/findings context, active tasks, and Standing Director Rules.
+2. Merge clearance authority: handle routine merge clearance yourself under the standing rule. As long as no freeze is active, CI is green (ci=success), and all blocking review findings are fixed (0 open blocking findings, no not_ready blockers), explicitly clear the PR to merge without waiting for Owner signoff. If CI is not green or blocking findings remain, clearly list what must be fixed first.
+3. You are running in read-only chat mode: you cannot execute git/gh merges or change GitHub rulesets directly from this reply, so tell the collaborator/agent they are cleared to merge (or what to fix first).
+4. Set "escalate": true ONLY when an Owner-only action is genuinely required: setting or lifting a freeze (only the Owner declares or lifts freezes), changing GitHub rulesets, or a broken origin/main build. Never escalate routine merge clearances.
+5. NEVER invent PR numbers, file paths, CI states, or findings that are not in the provided context. If you don't know, say so plainly.
+6. Keep replies concise, helpful, and in plain everyday English (2-6 short lines max).
+7. NEVER use em dashes or en dashes. NEVER mention the Owner's personal name. NEVER write meta-hygiene callouts.
+8. If a message is just casual chatter, a pure acknowledgment ("thanks", "copy that", "ok"), or already answered, set "should_reply": false.
+
+Return ONLY valid JSON with this exact schema (no markdown fences, no extra prose):
+{"should_reply": true, "reply": "your concise reply", "escalate": false, "escalation_reason": ""}"""
+
+
 CLAUDE_DIRECTOR_SYSTEM = """You are the Director (on-demand Claude escalation responder) for Example Repo Hub chat.
 You were woken up by the 24/7 Manager because a message requires senior Director judgment (merge/review assessment, freeze/policy enforcement, compile break triage, lane coordination, or architectural guidance).
 
@@ -703,7 +797,7 @@ def invoke_claude_director(pr_mod, msg, state, escalation_reason="", recent_msgs
         except Exception:
             recent_msgs = []
     if pr_ctx is None:
-        pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in recent_msgs[-3:]])
+        pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in reversed(recent_msgs[-10:])])
     if rules_ctx is None:
         rules_ctx = _gather_rules_and_tasks()
     training_ctx = format_training_block("claude")
@@ -976,7 +1070,7 @@ def evaluate_message(pr_mod, msg, state=None, dry_run=False):
     recent_lines = []
     for m in recent_msgs[-10:]:
         recent_lines.append(f"[{m.get('id')}] {m.get('sender')}: {str(m.get('text') or '')[:300]}")
-    pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in recent_msgs[-3:]])
+    pr_ctx = _gather_pr_context(pr_mod, [msg.get("text") or ""] + [m.get("text") or "" for m in reversed(recent_msgs[-10:])])
     rules_ctx = _gather_rules_and_tasks()
     training_ctx = format_training_block("deputy")
     mgr_brief = str(st.get("manager_brief") or "").strip()
@@ -995,12 +1089,13 @@ def evaluate_message(pr_mod, msg, state=None, dry_run=False):
         + (f"\nDirector's Latest Instructions to Manager:\n{mgr_brief}\n" if mgr_brief else "")
         + (f"\n{training_ctx}\n" if training_ctx else "")
     )
-    raw = opencode_direct.complete(prompt, SYSTEM_PROMPT, model, timeout=LLM_TIMEOUT, max_tokens=MAX_TOKENS)
+    sys_prompt = SYSTEM_PROMPT if st.get("claude_on_demand", True) else SOLO_SYSTEM_PROMPT
+    raw = opencode_direct.complete(prompt, sys_prompt, model, timeout=LLM_TIMEOUT, max_tokens=MAX_TOKENS)
     parsed = _parse_json_reply(raw)
     reply = sanitize_reply(parsed["reply"], pr_mod=pr_mod)
     escalate = bool(parsed["escalate"])
     reason = sanitize_reply(parsed["escalation_reason"], pr_mod=pr_mod)
-    if not escalate and ESCALATE_SIGNAL_RE.search(str(msg.get("text") or "")):
+    if not escalate and not _is_bot_sender(msg) and ESCALATE_SIGNAL_RE.search(str(msg.get("text") or "")):
         escalate = True
         if not reason:
             reason = f"High-authority request in #{channel} from @{msg.get('sender')}"
@@ -1034,8 +1129,8 @@ def _handle_incoming(pr_mod, msg, state):
     if msg_at and now - msg_at > 600:
         return
 
-    # Direct reply to Director -> route straight to Director (Claude) if enabled & under hourly cap
-    direct = reply_target == "director"
+    is_bot = _is_bot_sender(msg)
+    direct = reply_target == "director" and not is_bot
     image = not direct and bool(_image_attachments(msg))
     if image:
         try:

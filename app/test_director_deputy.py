@@ -1776,6 +1776,68 @@ class ChatImageTests(_DeputyBase):
         st["channel_last_reply"] = {}
         self._handle(self._image_msg("and this?"), st).assert_not_called()
 
+    def test_gather_pr_context_matches_repo_shorthand_skips_non_pr_refs_and_uses_enriched_state(self):
+        raw_prs = [
+            {"repo": "example-org/Example-Engine", "number": 4009, "title": "Fix HUD", "draft": False, "author": "alice", "base": "main", "sha": "c0ff38ec123456"},
+            {"repo": "example-org/Example-Engine", "number": 4010, "title": "Fix Audio", "draft": False, "author": "bob", "base": "main", "sha": "f2bfa79e654321"},
+            {"repo": "example-org/ExampleTools", "number": 2330, "title": "ABI tweak", "draft": False, "author": "carol", "base": "main", "sha": "998877665544"},
+        ]
+        enriched_rows = [
+            dict(raw_prs[0], checks="success", reviews=[{"model": "sonnet", "state": "done"}], not_ready=[]),
+            dict(raw_prs[1], checks="success", reviews=[{"model": "ember_1_1", "state": "done"}], not_ready=["ci_pending"]),
+        ]
+        with mock.patch.dict(pr.PRS, {"data": raw_prs}), mock.patch.dict(pr.ENRICHED, {"rows": enriched_rows}):
+            ctx = director_deputy._gather_pr_context(
+                pr,
+                ["re #1651 #1652 #1653 #1654 please check EE#4009, EE#4010, and ET#2330"],
+            )
+        self.assertIn("PR Example-Engine#4009", ctx)
+        self.assertIn("head=c0ff38ec12", ctx)
+        self.assertIn("ci=success", ctx)
+        self.assertIn("reviews=[sonnet:done]", ctx)
+        self.assertIn("PR Example-Engine#4010", ctx)
+        self.assertIn("head=f2bfa79e65", ctx)
+        self.assertIn("not_ready=[ci_pending]", ctx)
+        self.assertIn("PR ExampleTools#2330", ctx)
+
+    def test_bot_pinging_director_routes_through_manager_first_and_only_escalates_if_manager_asks(self):
+        dir_msg = chat.post(director_deputy.CLAUDE_DIRECTOR_ID, "Checking queue.", channel="general", director=True)["message"]
+        bot_msg = chat.post("agent:worker-bot", "@director can we merge #4009?", channel="general", reply_to=dir_msg["id"], director=False)["message"]
+        st = self._live_state()
+        st["channels"] = ["general"]
+        mgr_no_esc = json.dumps({"should_reply": True, "reply": "PR #4009 still needs checks.", "escalate": False, "escalation_reason": ""})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_deepseek_v4_1_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=mgr_no_esc) as oc_call, \
+                mock.patch.object(director_deputy, "invoke_claude_director") as claude_call:
+            director_deputy._handle_incoming(pr, bot_msg, st)
+        self.assertEqual(oc_call.call_count, 1)
+        claude_call.assert_not_called()
+
+        bot_msg2 = chat.post("agent:worker-bot", "@director please lift the freeze", channel="general", reply_to=dir_msg["id"], director=False)["message"]
+        mgr_esc = json.dumps({"should_reply": True, "reply": "Escalating.", "escalate": True, "escalation_reason": "Freeze lift requested"})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_deepseek_v4_1_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=mgr_esc), \
+                mock.patch.object(director_deputy, "invoke_claude_director", return_value={"reply": "Freeze stays.", "model": "sonnet"}) as claude_call2:
+            director_deputy._handle_incoming(pr, bot_msg2, st)
+        self.assertEqual(claude_call2.call_count, 1)
+
+    def test_solo_mode_uses_solo_prompt_and_never_wakes_claude(self):
+        msg = chat.post("dev-alex", "@director what is the status of #4009?", channel="general", director=False)["message"]
+        st = self._live_state()
+        st["channels"] = ["general"]
+        st["claude_on_demand"] = False
+        fake = json.dumps({"should_reply": True, "reply": "PR #4009 is green.", "escalate": True, "escalation_reason": "Owner merge signoff"})
+        with mock.patch.object(pr, "configured", return_value={"claude": True, "opencode": True}), \
+                mock.patch.object(director_deputy, "resolve_model", return_value="oc_hy4_flash"), \
+                mock.patch.object(opencode_direct, "complete", return_value=fake) as oc_call, \
+                mock.patch.object(director_deputy, "invoke_claude_director") as claude_call:
+            director_deputy._handle_incoming(pr, msg, st)
+        self.assertEqual(oc_call.call_count, 1)
+        self.assertIn("NO separate AI Director", oc_call.call_args.args[1])
+        claude_call.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

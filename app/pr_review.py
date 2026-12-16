@@ -226,6 +226,7 @@ REVIEWER_KINDS = ("opencode", "meta", "claude")
 COMMENT_STYLES = ("board", "separate")
 # The reviewer picks (reviewer_picks). default_model follows from them and is still accepted when saved.
 PICK_VALID = {"default_reviewer": lambda v: v in REVIEWER_KINDS and (v in ("claude", "meta") or bool(OPENCODE_MODELS)), "opencode_model": lambda v: v in OPENCODE_MODELS,
+              "helper_model": lambda v: v == "" or v in OPENCODE_MODELS,
               "meta_model": lambda v: v in META_MODELS, "claude_model": lambda v: v in CLAUDE_MODELS}
 MARKER = "<!-- pr-review -->"
 MAX_DIFF = 180_000
@@ -295,7 +296,10 @@ BLOCK_ID = {}
 BLOCKS = {}
 RATE_LOCK = threading.RLock()
 STRIKES = {"n": 0, "at": 0.0}
-SECONDARY_SECONDS, SECONDARY_MAX = 60.0, 3600.0
+SECONDARY_SECONDS, SECONDARY_MAX = 60.0, float(os.environ.get("GITHUB_SECONDARY_MAX", "300"))
+GH_WRITE_LOCK = threading.Lock()
+GH_WRITE_AT = [0.0]
+GH_WRITE_GAP = float(os.environ.get("GITHUB_WRITE_GAP", "0.5"))
 ERROR_BODY_MAX = 8192
 SECONDARY_RE = re.compile(r"secondary rate limit|abuse detection", re.I)
 LIMIT_RE = re.compile(r"rate limit|abuse detection", re.I)
@@ -626,6 +630,12 @@ def api(path, accept, method="GET", payload=None, as_legacy=False, retry=True, r
     opener = _GH_OPENER.open if urllib.request.urlopen is _STD_URLOPEN else urllib.request.urlopen
     for attempt in range(attempts):
         try:
+            if method != "GET" and opener is urllib.request.urlopen and GH_WRITE_GAP > 0:
+                with GH_WRITE_LOCK:
+                    wait = GH_WRITE_GAP - (time.monotonic() - GH_WRITE_AT[0])
+                    if wait > 0:
+                        time.sleep(wait)
+                    GH_WRITE_AT[0] = time.monotonic()
             with opener(req, timeout=60) as resp:
                 body, etag, answered = resp.read(MAX_API_BYTES + 1), resp.headers.get("ETag"), resp.headers
                 note_rate(answered, resource, ident)
@@ -808,8 +818,18 @@ def reviewer_picks(raw):
         who = "claude"
     if who == "meta" and not mt:
         who = "claude"
-    return {"default_reviewer": who, "opencode_model": oc, "meta_model": mt, "claude_model": cl,
+    hlp = raw.get("helper_model") if raw.get("helper_model") in OPENCODE_MODELS else ""
+    return {"default_reviewer": who, "opencode_model": oc, "helper_model": hlp, "meta_model": mt, "claude_model": cl,
             "default_model": oc if who == "opencode" else mt if who == "meta" else cl}
+
+
+def helper_opencode_model(saved=None):
+    s = saved if isinstance(saved, dict) else load_settings()
+    allowed = opencode_direct.auto(OPENCODE_MODELS)
+    for key in (s.get("helper_model"), s.get("opencode_model")):
+        if key and key in allowed:
+            return key
+    return ""
 
 
 def load_settings():

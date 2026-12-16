@@ -11,7 +11,6 @@ import board
 import errorlog
 import findings
 import grading
-import opencode_direct
 from comment_format import REVIEWER, sanitize_comment, unsafe_path
 from prompts import ONE_OFF_NOT, ONE_OFF_TITLE
 
@@ -116,8 +115,8 @@ def director(items, files):
         return HEAVY
     try:
         if PR and PR.configured().get("opencode"):
-            oc = PR.load_settings().get("opencode_model")
-            if oc and oc in opencode_direct.auto(PR.OPENCODE_MODELS):
+            oc = PR.helper_opencode_model()
+            if oc:
                 return oc
     except Exception:
         pass

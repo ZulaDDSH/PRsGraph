@@ -403,7 +403,7 @@ def save(repo, number, sha, report):
     p = _path(repo, number)
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = dict(report, repo=repo, number=int(number), sha=str(sha or ""))
-    tmp = p.with_suffix(".json.tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{time.time_ns()}.tmp")
     tmp.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
     os.replace(tmp, p)
     return payload

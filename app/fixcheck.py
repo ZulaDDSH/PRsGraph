@@ -13,7 +13,6 @@ import diffplan
 import errorlog
 import findings
 import grading
-import opencode_direct
 import progress
 import review_threads
 import reviewer
@@ -272,7 +271,7 @@ def run(repo, number, sha, now=None):
             elif settings.get("default_reviewer") == "claude" and PR.configured().get("claude"):
                 model = settings["claude_model"]
             else:
-                model = settings["opencode_model"] if settings["opencode_model"] in opencode_direct.auto(PR.OPENCODE_MODELS) else settings["claude_model"]
+                model = PR.helper_opencode_model(settings) or settings["claude_model"]
             progress.step("Checking open findings against the new code", f"{len(first)} finding{'s' if len(first) != 1 else ''}, first pass", who=model)
             try:
                 answers = first_pass(first, work, model)
